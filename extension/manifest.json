@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "iPad 副屏推屏",
+  "version": "1.0.2",
+  "description": "把当前浏览器标签页画面实时推送到局域网内的 iPad 副屏",
+  "permissions": ["tabs", "activeTab", "storage", "offscreen"],
+  "host_permissions": ["<all_urls>", "*://127.0.0.1:*/*"],
+  "action": {
+    "default_title": "iPad 副屏推屏",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

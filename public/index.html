@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>副屏 · iPad Second Screen</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="status-dot"></span>
+      <span class="brand-name">副屏</span>
+      <span class="status" id="status-text">连接中…</span>
+    </div>
+    <div class="urlbar">
+      <input id="url-input" type="text" inputmode="url" autocomplete="off" placeholder="输入攻略网址，或从电脑一键推送…">
+      <button class="btn" id="btn-open" type="button">打开</button>
+      <button class="btn" id="btn-pc-open" type="button" title="让电脑的默认浏览器打开此网址">电脑打开</button>
+      <button class="btn" id="btn-newtab" type="button">整页</button>
+    </div>
+    <div class="tools">
+      <button class="btn" id="btn-mode" type="button">投屏模式</button>
+      <button class="btn" id="btn-monitor" type="button">监控</button>
+      <button class="btn" id="btn-fullscreen" type="button">全屏</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="workarea" id="workarea">
+      <div class="guide-view" id="guide-view">
+        <iframe id="guide-frame" title="攻略页面" referrerpolicy="no-referrer"></iframe>
+        <div class="guide-tip" id="guide-tip">
+          <div class="ph-icon"></div>
+          <div class="ph-title">攻略副屏</div>
+          <div class="ph-desc">在上方输入网址，或从电脑一键推送链接<br>部分网站禁止内嵌，可点「整页」用 Safari 直接打开</div>
+        </div>
+        <div class="frame-warn" id="frame-warn">若页面空白，说明此站点禁止内嵌 <button id="btn-warn-open" type="button">整页打开</button> <button id="btn-warn-close" type="button">×</button></div>
+      </div>
+      <div class="screen-view" id="screen-view" hidden>
+        <div class="screen-layer" id="screen-layer"></div>
+        <div class="placeholder" id="placeholder">
+          <div class="ph-icon"></div>
+          <div class="ph-title">等待画面</div>
+          <div class="ph-desc">运行 push_screen.py 后，电脑屏幕会显示在这里</div>
+        </div>
+        <div class="frame-badge" id="frame-badge"></div>
+      </div>
+    </section>
+
+    <aside class="side" id="side">
+      <div class="card hero">
+        <div class="card-label">GPU 温度</div>
+        <div class="hero-value"><span id="gpu-temp">--</span><small>°C</small></div>
+        <div class="card-sub" id="gpu-name">NVIDIA GPU</div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="card-label">GPU 占用</div>
+          <div class="value"><span id="gpu-util">--</span><small>%</small></div>
+          <div class="bar"><i id="bar-gpu"></i></div>
+        </div>
+        <div class="card">
+          <div class="card-label">显存</div>
+          <div class="value"><span id="gpu-mem">--</span><small id="gpu-mem-total"> MB</small></div>
+          <div class="bar"><i id="bar-vram"></i></div>
+        </div>
+        <div class="card">
+          <div class="card-label">CPU</div>
+          <div class="value"><span id="cpu-usage">--</span><small>%</small></div>
+          <div class="bar"><i id="bar-cpu"></i></div>
+        </div>
+        <div class="card">
+          <div class="card-label">内存</div>
+          <div class="value"><span id="mem-percent">--</span><small>%</small></div>
+          <div class="bar"><i id="bar-mem"></i></div>
+          <div class="card-sub" id="mem-detail">--</div>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-head">
+          <span class="card-label">趋势</span>
+          <span class="legend"><i class="swatch temp"></i>GPU 温度 <i class="swatch mem"></i>内存</span>
+        </div>
+        <canvas id="chart"></canvas>
+      </div>
+
+      <div class="card meta-card">
+        <div class="meta-row"><span>功耗 / 风扇</span><b id="gpu-power">-- W / -- RPM</b></div>
+        <div class="meta-row"><span>主机 / 运行</span><b id="sys-info">--</b></div>
+      </div>
+
+      <div class="card actions-card">
+        <div class="card-label">快捷程序 · 点击在电脑打开</div>
+        <div class="slot-grid" id="slot-grid"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<div class="modal" id="pair-modal">
+  <div class="modal-box">
+    <div class="modal-title">连接电脑</div>
+    <div class="modal-sub">输入电脑终端显示的 6 位配对码</div>
+    <input id="token-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
+    <button class="btn primary" id="btn-pair" type="button">连接</button>
+    <div class="modal-err" id="pair-err"></div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
