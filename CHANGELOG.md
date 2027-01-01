@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.1.0] - 2027-01-01
+
+控制台改用 WPF 重写为 `iPadConsole.exe`，iPad 端升级为可安装到主屏幕的 PWA 三页界面，新增外设电量监控与手机站识别。
+
+### 新增
+- **WPF 控制台 `iPadConsole`**（`wpf/`，.NET Framework 4.8）：托盘图标、关闭最小化、右键「停止服务并退出」、端口/配对码可改、紧凑布局、空槽位默认配置；`wpf\build.cmd` 一键编译
+- **WPF 设置与设备页签**：可开关内置 DNS 过滤与广告隐藏代理并查看状态；「监控设备」页签列出所有已发现外设，勾选后立即同步到 iPad（写入 `battery.json` 的 `disabled`）
+- **外设电量监控 `device_battery.js`**：在监控页显示蓝牙耳机、蓝牙鼠标、罗技无线鼠标、GameSir 手柄的电量
+  - 蓝牙设备经 koffi 直接调用 SetupAPI 读取 Windows 缓存的 `DEVPKEY_Bluetooth_Battery`，与系统「蓝牙和其他设备」一致
+  - 罗技 LIGHTSPEED / Unifying 接收器走 HID++ 2.0（`0x1004` / `0x1000` / `0x1001` 电压换算），名称取 USB 节点友好名（如 PRO WIRELESS）
+  - GameSir 2.4G 接收器（VID `3537`）读取厂商 HID 报告电量，兼容 SAPJoy 与 Nova 2 Lite 协议
+  - 设备目录持久化到 `battery-state.json`：设备休眠/关机保留上次电量；接收器仍在但设备不应答时标记「休眠」，鼠标一动自动恢复在线；只有真正断开才显示「未连接」
+  - 修复空闲鼠标误报离线：省电模式下第一条 HID++ 请求约 745ms 才回复，超时由 300ms 放宽到 1500ms
+- **PWA 支持**：`manifest.json` 与 `icon-180/192/512/1024.png`，iPad 添加到主屏幕后全屏无地址栏，适配 safe-area
+- **三页滑动界面**：攻略 / 快捷 / 监控三页 + 底部标签栏，改用 JS `transform` 轨道翻页并支持跟手拖拽，修复 scroll-snap 切页错位
+- **网址栏独立卡片**：只保留 网址栏 / 打开 / 手机版 / 整页；下方提示卡片 5 秒自动关闭，切换页面时顶栏不再跳动
+- **竖屏手机版模式**：竖屏自动以 430px 逻辑宽放大显示；新增 `/api/mobile-url` 自动识别手机站（如 `gl.ali213.net` → `3g.ali213.net`，同时规避同域广告）
+- **硬件监控增强**：CPU 使用率独立 1 秒差值采样修复长期为 0%；GPU 大卡 + 统计卡 + 趋势图 + 外设电量并排布局
+- **可选内置 DNS 过滤 `dns_filter.js`**：UDP/TCP 53 本地递归代理，黑名单约 19.8 万条（广告/A 记录返回 `0.0.0.0`），`dns.json` 热重载，上游 223.5.5.5 / 119.29.29.29
+- **可选广告隐藏代理 `proxy_filter.js`**：HTTP/HTTPS MITM（自签 CA + node-forge），注入 CSS/ES5 隐藏广告元素，处理 GBK 页面与 WebSocket 转发；`/adblock-ca.crt` 下载根证书
+- **`server.js` 新接口**：`/api/mobile-url`、`/api/status` 返回 `dns` / `proxy` 状态、`/icon/<slot>` 与 `/adblock-ca.crt`
+
+### 变更
+- 控制台入口从 `main.py` 改为 `iPadConsole.exe`（由桌面上下文拉起服务，修复受限上下文启动 `server.js` 退出码 5）；`main.py` 等 Python 工具保留兼容
+- 移除 iPad 端「投屏模式」与已废弃的浏览器扩展推屏入口；`extension/` 仅作历史保留
+- 推送与页面资源统一 `Cache-Control: no-store`，避免旧页面缓存
+- 新增依赖：`node-forge`、`iconv-lite`、`koffi`、`node-hid`
+
+### 修复
+- 修复 `wpf` 编译报错（缺 `System.Xaml`、`PixelFormat` 歧义、`Thickness` 参数）与关闭后服务仍在运行、无托盘的问题
+- 修复 iPad 点击程序图标只闪窗口 / 仅 Edge 生效：`spawn` 改为 `windowsHide: false`、带 `cwd` 并置前，`.lnk` 交 `explorer.exe` 且退出码 1 视为正常
+- 修复控制台「监控设备」读不到设备：`JavaScriptSerializer` 将 JSON 数组反序列化为 `ArrayList`，新增 `AsObjectList` 统一转换（同时兼容 `slots` / `args`）
+- 修复竖屏切换时顶部卡片跳动、点底部标签未对齐、CPU 恒为 0% 等问题
+
+### 说明
+- 代理广告隐藏方案在旧 iPad 兼容版浏览器上效果不佳，已默认关闭（`proxy.json` 不入库，默认 disabled）；DNS 过滤可按需开启
+- `proxy.json`、`dns.json`、`dns-blocklist.cache`、证书、`battery.json`、`battery-state.json` 均为本机运行数据，不入库
+
+### 运行
+1. 双击 `wpf\build.cmd` 编译，运行 `wpf\bin\Release\iPadConsole.exe`
+2. 托盘图标可查看地址与配对码、停止服务并退出
+3. iPad 打开 `http://<本机局域网IP>:8765/?token=<配对码>`，可「添加到主屏幕」当 App 使用
+
 ## [0.0.1] - 2026-12-30
 
 首个可用版本：把旧 iPad 变成 Windows 主机的「攻略副屏」，支持独立浏览网页、PC 一键推送链接、硬件监控与 6 个自定义程序图标。

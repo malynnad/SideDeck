@@ -1,6 +1,6 @@
 {
   "name": "ipad-second-screen",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "",
   "main": "server.js",
   "scripts": {
@@ -10,6 +10,10 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "iconv-lite": "^1.1.0",
+    "koffi": "^3.6.0",
+    "node-forge": "^1.7.0",
+    "node-hid": "^3.5.0",
     "ws": "^8.23.4"
   }
 }

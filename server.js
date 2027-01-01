@@ -4,8 +4,10 @@ const path = require('path');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { WebSocketServer } = require('ws');
+const dnsFilter = require('./dns_filter');
+const proxyFilter = require('./proxy_filter');
+const deviceBattery = require('./device_battery');
 
-const PORT = Number(process.env.PORT || 8765);
 const STATS_INTERVAL = Number(process.env.STATS_INTERVAL || 1000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ACTIONS_FILE = path.join(__dirname, 'actions.json');
@@ -17,6 +19,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -26,14 +29,28 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-function readToken() {
-  try {
-    const cfg = JSON.parse(fs.readFileSync(ACTIONS_FILE, 'utf8'));
-    if (/^\d{6}$/.test(String(cfg.token || ''))) return String(cfg.token);
-  } catch {}
-  return process.env.TOKEN || String(Math.floor(100000 + Math.random() * 900000));
+const FALLBACK_TOKEN = process.env.TOKEN || String(Math.floor(100000 + Math.random() * 900000));
+
+function readConfig() {
+  try { return JSON.parse(fs.readFileSync(ACTIONS_FILE, 'utf8')); } catch { return {}; }
 }
-const TOKEN = readToken();
+
+function getToken() {
+  const cfg = readConfig();
+  if (/^\d{6}$/.test(String(cfg.token || ''))) return String(cfg.token);
+  return FALLBACK_TOKEN;
+}
+
+function getPort() {
+  const envPort = Number(process.env.PORT);
+  if (Number.isInteger(envPort) && envPort >= 1 && envPort <= 65535) return envPort;
+  const cfg = readConfig();
+  const p = Number(cfg.port);
+  if (Number.isInteger(p) && p >= 1 && p <= 65535) return p;
+  return 8765;
+}
+
+let PORT = getPort();
 
 let actionsCache = { sig: '', slots: [] };
 
@@ -99,8 +116,13 @@ function validUrl(u) {
 function focusPid(pid) {
   if (!pid) return;
   try {
-    // pyw.exe 是 GUI 子系统的 Python 启动器，不会弹出/分配控制台窗口
-    const child = spawn('pyw', ['-3.14', path.join(__dirname, 'focus_window.py'), String(pid)], {
+    const exe = path.join(__dirname, 'wpf', 'bin', 'Release', 'iPadConsole.exe');
+    const useWpf = fs.existsSync(exe);
+    const cmd = useWpf ? exe : 'pyw';
+    const args = useWpf
+      ? ['--focus', String(pid)]
+      : ['-3.14', path.join(__dirname, 'focus_window.py'), String(pid)];
+    const child = spawn(cmd, args, {
       shell: false,
       windowsHide: true,
       creationflags: 0x08000000, // CREATE_NO_WINDOW
@@ -189,7 +211,8 @@ function runAction(id, url) {
 
 function checkToken(req, url, data) {
   const t = url.searchParams.get('token') || req.headers['x-token'] || (data && data.token);
-  return !!TOKEN && t === TOKEN;
+  const token = getToken();
+  return !!token && t === token;
 }
 
 const wss = new WebSocketServer({ noServer: true });
@@ -243,6 +266,21 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if ((url.pathname === '/adblock-ca.crt' || url.pathname === '/adblock-ca.cer') && req.method === 'GET') {
+    const der = proxyFilter.caDer();
+    if (!der) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('CA not ready');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/x-x509-ca-cert',
+      'Content-Disposition': 'attachment; filename="iPadConsole-AdFilter-CA.crt"',
+      'Cache-Control': 'no-store',
+    });
+    res.end(der);
+    return;
+  }
+
   if (url.pathname === '/api/status' && req.method === 'GET') {
     if (!checkToken(req, url)) {
       res.writeHead(401).end('Unauthorized');
@@ -251,7 +289,26 @@ const server = http.createServer((req, res) => {
     let viewerCount = 0;
     for (const c of wss.clients) if (c.role === 'viewer' && c.readyState === 1) viewerCount++;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-      .end(JSON.stringify({ ok: true, token: TOKEN, viewerCount, ip: lanAddresses()[0] || '127.0.0.1' }));
+      .end(JSON.stringify({ ok: true, token: getToken(), port: PORT, viewerCount, ip: lanAddresses()[0] || '127.0.0.1', dns: dnsFilter.status(), proxy: proxyFilter.status(), batteryDevices: deviceBattery.catalog() }));
+    return;
+  }
+
+  if (url.pathname === '/api/mobile-url' && req.method === 'GET') {
+    if (!checkToken(req, url)) {
+      res.writeHead(401).end('Unauthorized');
+      return;
+    }
+    const target = String(url.searchParams.get('url') || '');
+    if (!/^https?:\/\//i.test(target)) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }).end('{"mobileUrl":""}');
+      return;
+    }
+    resolveMobileUrl(target).then((mobileUrl) => {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify({ url: target, mobileUrl }));
+    }).catch(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end('{"mobileUrl":""}');
+    });
     return;
   }
 
@@ -313,6 +370,18 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === '/api/shutdown' && req.method === 'POST') {
+    if (!checkToken(req, url)) {
+      res.writeHead(401).end('Unauthorized');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end('{"ok":true}');
+    console.log('[shutdown] requested by console');
+    for (const c of wss.clients) c.close(1001, 'server shutdown');
+    setTimeout(() => { server.close(() => process.exit(0)); process.exit(0); }, 200);
+    return;
+  }
+
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/' || rel === '') rel = '/index.html';
   const filePath = path.resolve(PUBLIC_DIR, '.' + rel);
@@ -325,10 +394,91 @@ const server = http.createServer((req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
       return;
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    });
     res.end(body);
   });
 });
+
+const MOBILE_ALT_CACHE = new Map();
+
+function decodeHtmlEntities(s) {
+  return String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+
+function findMobileAltUrl(html, baseUrl) {
+  const candidates = [];
+  const metas = html.match(/<meta\b[^>]*>/gi) || [];
+  for (const tag of metas) {
+    if (!/mobile-agent/i.test(tag)) continue;
+    const um = /url\s*=\s*["']?([^;"'\s>]+)/i.exec(tag);
+    if (um) candidates.push(um[1]);
+  }
+  const uaRedirect = /uaredirect\s*\(\s*["']([^"']+)["']/i.exec(html);
+  if (uaRedirect) candidates.push(uaRedirect[1]);
+  const links = html.match(/<link\b[^>]*>/gi) || [];
+  for (const tag of links) {
+    if (!/rel\s*=\s*["']?alternate/i.test(tag)) continue;
+    const media = (/media\s*=\s*["']([^"']*)["']/i.exec(tag) || [])[1] || '';
+    if (!/max-width|handheld|mobile/i.test(media)) continue;
+    const href = (/href\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1];
+    if (href) candidates.push(href);
+  }
+  for (let raw of candidates) {
+    raw = decodeHtmlEntities(raw).trim();
+    if (!raw) continue;
+    try {
+      const abs = new URL(raw, baseUrl);
+      if (!/^https?:$/.test(abs.protocol)) continue;
+      if (abs.href === baseUrl) continue;
+      return abs.href;
+    } catch { /* ignore */ }
+  }
+  return '';
+}
+
+async function resolveMobileUrl(target) {
+  let u;
+  try { u = new URL(target); } catch { return ''; }
+  if (!/^https?:$/.test(u.protocol)) return '';
+  const key = u.href;
+  const hit = MOBILE_ALT_CACHE.get(key);
+  if (hit && Date.now() - hit.ts < 6 * 3600 * 1000) return hit.value;
+  let value = '';
+  try {
+    const resp = await fetch(key, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+      },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (resp.ok) {
+      let html = '';
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const { done, value: chunk } = await reader.read();
+        if (done) break;
+        chunks.push(Buffer.from(chunk));
+        total += chunk.length;
+        if (total > 512 * 1024) { try { await reader.cancel(); } catch { /* ignore */ } break; }
+      }
+      html = Buffer.concat(chunks).toString('utf8');
+      value = findMobileAltUrl(html, resp.url || key);
+    }
+  } catch (e) {
+    console.log('[mobile-url] lookup failed for ' + key + ': ' + e.message);
+  }
+  MOBILE_ALT_CACHE.set(key, { value, ts: Date.now() });
+  if (MOBILE_ALT_CACHE.size > 300) MOBILE_ALT_CACHE.clear();
+  return value;
+}
 
 function isLocalAddress(addr) {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
@@ -342,7 +492,7 @@ server.on('upgrade', (req, socket, head) => {
   }
   const role = url.searchParams.get('role') === 'sender' ? 'sender' : 'viewer';
   const token = url.searchParams.get('token');
-  if (role === 'viewer' && token !== TOKEN) {
+  if (role === 'viewer' && token !== getToken()) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     socket.destroy();
     return;
@@ -416,8 +566,11 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {});
 });
 
+const CPU_CORES = os.cpus().length;
+const CPU_MODEL = os.cpus()[0]?.model || '';
 let cpuPrev = os.cpus();
-function cpuUsage() {
+// 返回两次采样区间的 CPU 使用率；间隔太短拿不到有效差值时返回 null（保留上一次有效值）
+function cpuDelta() {
   const cur = os.cpus();
   let idle = 0, total = 0;
   for (let i = 0; i < cur.length; i++) {
@@ -430,7 +583,13 @@ function cpuUsage() {
     }
   }
   cpuPrev = cur;
-  return total > 0 ? Math.round((1 - idle / total) * 1000) / 10 : 0;
+  if (!(total > 0)) return null;
+  return Math.round((1 - idle / total) * 1000) / 10;
+}
+let cpuUsagePct = 0;
+function sampleCpu() {
+  const u = cpuDelta();
+  if (u != null) cpuUsagePct = u;
 }
 
 function readGpu() {
@@ -457,18 +616,27 @@ function readGpu() {
   });
 }
 
+let collecting = false;
 async function collectStats() {
-  const totalMem = os.totalmem();
-  const freeMem = os.freemem();
-  const [gpu] = await Promise.all([readGpu()]);
-  lastStats = {
-    ts: Date.now(),
-    cpu: { usage: cpuUsage(), cores: os.cpus().length, model: os.cpus()[0]?.model || '' },
-    mem: { total: totalMem, free: freeMem, used: totalMem - freeMem, percent: Math.round((1 - freeMem / totalMem) * 1000) / 10 },
-    gpu,
-    sys: { host: os.hostname(), uptime: os.uptime(), platform: os.platform(), arch: os.arch() },
-  };
-  broadcast('viewer', JSON.stringify({ type: 'stats', data: lastStats }));
+  // nvidia-smi 偶尔超过 1 秒，防止两次采集重叠导致 CPU 采样间隔被打乱
+  if (collecting) return;
+  collecting = true;
+  try {
+    const totalMem = os.totalmem();
+    const freeMem = os.freemem();
+    const [gpu] = await Promise.all([readGpu()]);
+    lastStats = {
+      ts: Date.now(),
+      cpu: { usage: cpuUsagePct, cores: CPU_CORES, model: CPU_MODEL },
+      mem: { total: totalMem, free: freeMem, used: totalMem - freeMem, percent: Math.round((1 - freeMem / totalMem) * 1000) / 10 },
+      gpu,
+      battery: deviceBattery.list(),
+      sys: { host: os.hostname(), uptime: os.uptime(), platform: os.platform(), arch: os.arch() },
+    };
+    broadcast('viewer', JSON.stringify({ type: 'stats', data: lastStats }));
+  } finally {
+    collecting = false;
+  }
 }
 
 function lanAddresses() {
@@ -483,7 +651,14 @@ function lanAddresses() {
 
 (async () => {
   loadSlots();
+  dnsFilter.init({ log: (m) => console.log(m) });
+  proxyFilter.init({ log: (m) => console.log(m) });
+  deviceBattery.start({ log: (m) => console.log(m) });
+  process.on('exit', () => deviceBattery.stop());
+  await new Promise((r) => setTimeout(r, 400));
+  sampleCpu(); // 先取一次基线后的有效值，避免首个 stats 的 CPU 是 0
   await collectStats();
+  setInterval(sampleCpu, 1000);
   setInterval(collectStats, STATS_INTERVAL);
   setInterval(() => {
     const before = actionsCache.sig;
@@ -496,10 +671,10 @@ function lanAddresses() {
   server.listen(PORT, '0.0.0.0', () => {
     const ips = lanAddresses();
     console.log('=== iPad Second Screen ===');
-    console.log('Pairing token:', TOKEN);
+    console.log('Pairing token:', getToken());
     console.log('Local:   http://127.0.0.1:' + PORT);
     for (const ip of ips) {
-      console.log('iPad:    http://' + ip + ':' + PORT + '/?token=' + TOKEN);
+      console.log('iPad:    http://' + ip + ':' + PORT + '/?token=' + getToken());
     }
   });
 })();

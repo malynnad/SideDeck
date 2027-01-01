@@ -2,10 +2,17 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>副屏 · iPad Second Screen</title>
+<meta name="apple-mobile-web-app-title" content="副屏">
+<meta name="theme-color" content="#171a23">
+<meta name="format-detection" content="telephone=no">
+<title>副屏</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -16,91 +23,119 @@
       <span class="brand-name">副屏</span>
       <span class="status" id="status-text">连接中…</span>
     </div>
-    <div class="urlbar">
-      <input id="url-input" type="text" inputmode="url" autocomplete="off" placeholder="输入攻略网址，或从电脑一键推送…">
-      <button class="btn" id="btn-open" type="button">打开</button>
-      <button class="btn" id="btn-pc-open" type="button" title="让电脑的默认浏览器打开此网址">电脑打开</button>
-      <button class="btn" id="btn-newtab" type="button">整页</button>
-    </div>
-    <div class="tools">
-      <button class="btn" id="btn-mode" type="button">投屏模式</button>
-      <button class="btn" id="btn-monitor" type="button">监控</button>
-      <button class="btn" id="btn-fullscreen" type="button">全屏</button>
-    </div>
+    <div class="page-crumb" id="page-crumb">攻略</div>
   </header>
 
-  <main class="layout">
-    <section class="workarea" id="workarea">
-      <div class="guide-view" id="guide-view">
-        <iframe id="guide-frame" title="攻略页面" referrerpolicy="no-referrer"></iframe>
-        <div class="guide-tip" id="guide-tip">
-          <div class="ph-icon"></div>
-          <div class="ph-title">攻略副屏</div>
-          <div class="ph-desc">在上方输入网址，或从电脑一键推送链接<br>部分网站禁止内嵌，可点「整页」用 Safari 直接打开</div>
+  <main class="pager" id="pager">
+    <div class="track" id="track">
+    <!-- 页 1：攻略网页 -->
+    <section class="page page-display" data-page="0">
+      <div class="url-card" id="page-tools">
+        <div class="urlbar">
+          <input id="url-input" type="text" inputmode="url" autocomplete="off" placeholder="输入攻略网址，或从电脑一键推送…">
+          <button class="btn" id="btn-open" type="button">打开</button>
+          <button class="btn" id="btn-mobile" type="button" title="竖屏时按手机宽度排版并放大">手机版</button>
+          <button class="btn" id="btn-newtab" type="button">整页</button>
         </div>
-        <div class="frame-warn" id="frame-warn">若页面空白，说明此站点禁止内嵌 <button id="btn-warn-open" type="button">整页打开</button> <button id="btn-warn-close" type="button">×</button></div>
       </div>
-      <div class="screen-view" id="screen-view" hidden>
-        <div class="screen-layer" id="screen-layer"></div>
-        <div class="placeholder" id="placeholder">
-          <div class="ph-icon"></div>
-          <div class="ph-title">等待画面</div>
-          <div class="ph-desc">运行 push_screen.py 后，电脑屏幕会显示在这里</div>
+      <div class="workarea" id="workarea">
+        <div class="guide-view" id="guide-view">
+          <iframe id="guide-frame" title="攻略页面" referrerpolicy="no-referrer"></iframe>
+          <div class="guide-tip" id="guide-tip">
+            <div class="ph-icon"></div>
+            <div class="ph-title">攻略副屏</div>
+            <div class="ph-desc">在上方输入网址，或从电脑一键推送链接<br>部分网站禁止内嵌，可点「整页」直接打开</div>
+          </div>
+          <div class="frame-warn" id="frame-warn" hidden>若页面空白，说明此站点禁止内嵌 <button id="btn-warn-open" type="button">整页打开</button> <button id="btn-warn-close" type="button">×</button></div>
         </div>
-        <div class="frame-badge" id="frame-badge"></div>
+        <div class="edge-zone left" data-edge="left" aria-hidden="true"></div>
+        <div class="edge-zone right" data-edge="right" aria-hidden="true"></div>
       </div>
     </section>
 
-    <aside class="side" id="side">
-      <div class="card hero">
-        <div class="card-label">GPU 温度</div>
-        <div class="hero-value"><span id="gpu-temp">--</span><small>°C</small></div>
-        <div class="card-sub" id="gpu-name">NVIDIA GPU</div>
-      </div>
-
-      <div class="grid">
-        <div class="card">
-          <div class="card-label">GPU 占用</div>
-          <div class="value"><span id="gpu-util">--</span><small>%</small></div>
-          <div class="bar"><i id="bar-gpu"></i></div>
+    <!-- 页 2：快捷程序 -->
+    <section class="page page-slots" data-page="1">
+      <div class="page-inner">
+        <div class="page-head">
+          <div class="page-title">快捷程序</div>
+          <div class="page-sub">点击图标在电脑上打开 · 在电脑端 iPadConsole 中配置槽位</div>
         </div>
-        <div class="card">
-          <div class="card-label">显存</div>
-          <div class="value"><span id="gpu-mem">--</span><small id="gpu-mem-total"> MB</small></div>
-          <div class="bar"><i id="bar-vram"></i></div>
-        </div>
-        <div class="card">
-          <div class="card-label">CPU</div>
-          <div class="value"><span id="cpu-usage">--</span><small>%</small></div>
-          <div class="bar"><i id="bar-cpu"></i></div>
-        </div>
-        <div class="card">
-          <div class="card-label">内存</div>
-          <div class="value"><span id="mem-percent">--</span><small>%</small></div>
-          <div class="bar"><i id="bar-mem"></i></div>
-          <div class="card-sub" id="mem-detail">--</div>
-        </div>
-      </div>
-
-      <div class="card chart-card">
-        <div class="chart-head">
-          <span class="card-label">趋势</span>
-          <span class="legend"><i class="swatch temp"></i>GPU 温度 <i class="swatch mem"></i>内存</span>
-        </div>
-        <canvas id="chart"></canvas>
-      </div>
-
-      <div class="card meta-card">
-        <div class="meta-row"><span>功耗 / 风扇</span><b id="gpu-power">-- W / -- RPM</b></div>
-        <div class="meta-row"><span>主机 / 运行</span><b id="sys-info">--</b></div>
-      </div>
-
-      <div class="card actions-card">
-        <div class="card-label">快捷程序 · 点击在电脑打开</div>
         <div class="slot-grid" id="slot-grid"></div>
+        <div class="page-foot">左右滑动可切换「攻略 / 快捷 / 监控」</div>
       </div>
-    </aside>
+    </section>
+
+    <!-- 页 3：监控信息 -->
+    <section class="page page-monitor" data-page="2">
+      <div class="page-inner monitor">
+        <div class="card hero">
+          <div class="card-label">GPU 温度</div>
+          <div class="hero-value"><span id="gpu-temp">--</span><small>°C</small></div>
+          <div class="card-sub" id="gpu-name">NVIDIA GPU</div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-label">GPU 占用</div>
+            <div class="value"><span id="gpu-util">--</span><small>%</small></div>
+            <div class="bar"><i id="bar-gpu"></i></div>
+          </div>
+          <div class="card">
+            <div class="card-label">显存</div>
+            <div class="value"><span id="gpu-mem">--</span><small id="gpu-mem-total"> MB</small></div>
+            <div class="bar"><i id="bar-vram"></i></div>
+          </div>
+          <div class="card">
+            <div class="card-label">CPU</div>
+            <div class="value"><span id="cpu-usage">--</span><small>%</small></div>
+            <div class="bar"><i id="bar-cpu"></i></div>
+          </div>
+          <div class="card">
+            <div class="card-label">内存</div>
+            <div class="value"><span id="mem-percent">--</span><small>%</small></div>
+            <div class="bar"><i id="bar-mem"></i></div>
+            <div class="card-sub" id="mem-detail">--</div>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="chart-head">
+            <span class="card-label">趋势</span>
+            <span class="legend"><i class="swatch temp"></i>GPU 温度 <i class="swatch mem"></i>内存</span>
+          </div>
+          <canvas id="chart"></canvas>
+        </div>
+
+        <div class="bottom-grid">
+          <div class="card battery-card">
+            <div class="card-label">外设电量</div>
+            <div class="battery-list" id="battery-list"><div class="battery-empty">正在读取…</div></div>
+          </div>
+
+          <div class="card meta-card">
+            <div class="meta-row"><span>功耗 / 风扇</span><b id="gpu-power">-- W / -- RPM</b></div>
+            <div class="meta-row"><span>主机 / 运行</span><b id="sys-info">--</b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    </div>
   </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" type="button" data-page="0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>
+      <span>攻略</span>
+    </button>
+    <button class="tab" type="button" data-page="1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg>
+      <span>快捷</span>
+    </button>
+    <button class="tab" type="button" data-page="2">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>
+      <span>监控</span>
+    </button>
+  </nav>
 </div>
 
 <div class="toast" id="toast" hidden></div>

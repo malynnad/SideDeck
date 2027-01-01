@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parent
 CONFIG_FILE = ROOT / 'actions.json'
 HISTORY_FILE = ROOT / 'history.json'
 ICONS_DIR = ROOT / 'icons'
+SLOTS_COUNT = 6
 PORT = 8765
 BASE = f'http://127.0.0.1:{PORT}'
-SLOTS_COUNT = 6
 URL_RE = re.compile(r'https?://[^\s<>"\']+', re.I)
 ICON_EXTS = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico'}
 os.environ['no_proxy'] = '127.0.0.1,localhost'
@@ -29,6 +29,16 @@ def load_config():
             cfg = json.load(f)
     except Exception:
         cfg = {}
+    try:
+        p = int(cfg.get('port', 8765))
+        if not (1 <= p <= 65535):
+            p = 8765
+    except Exception:
+        p = 8765
+    cfg['port'] = p
+    global PORT, BASE
+    PORT = p
+    BASE = f'http://127.0.0.1:{PORT}'
     slots = cfg.get('slots') or []
     while len(slots) < SLOTS_COUNT:
         slots.append({'id': f'slot{len(slots) + 1}', 'label': '', 'command': '', 'args': [], 'icon': ''})

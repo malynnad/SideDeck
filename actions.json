@@ -1,4 +1,5 @@
 {
+  "port": 8765,
   "token": "563767",
   "slots": [
     {
@@ -33,18 +34,14 @@
       "id": "slot5",
       "label": "下载文件夹",
       "command": "explorer.exe",
-      "args": [
-        "%USERPROFILE%\\Downloads"
-      ],
+      "args": ["%USERPROFILE%\\Downloads"],
       "icon": "slot5.png"
     },
     {
       "id": "slot6",
       "label": "锁定电脑",
       "command": "rundll32.exe",
-      "args": [
-        "user32.dll,LockWorkStation"
-      ],
+      "args": ["user32.dll,LockWorkStation"],
       "icon": "slot6.png"
     }
   ]

@@ -8,7 +8,15 @@ import urllib.request
 os.environ['no_proxy'] = '127.0.0.1,localhost'
 os.environ['NO_PROXY'] = '127.0.0.1,localhost'
 
-API = os.environ.get('PUSH_API', 'http://127.0.0.1:8765/api/open')
+def configured_port():
+    try:
+        with open(os.path.join(os.path.dirname(__file__), 'actions.json'), encoding='utf-8') as f:
+            return int(json.load(f).get('port', 8765))
+    except Exception:
+        return 8765
+
+
+API = os.environ.get('PUSH_API', 'http://127.0.0.1:%d/api/open' % configured_port())
 URL_RE = re.compile(r'https?://[^\s<>"\']+', re.I)
 
 
