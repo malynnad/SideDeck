@@ -4,45 +4,59 @@
   "slots": [
     {
       "id": "slot1",
-      "label": "dbooks",
-      "command": "D:\\DBOOK\\dbook-windows\\build\\windows\\x64\\runner\\Release\\dbooks.exe",
+      "label": "Steam",
+      "command": "C:\\Program Files (x86)\\Steam\\steam.exe",
       "args": [],
       "icon": "slot1.png"
     },
     {
       "id": "slot2",
-      "label": "Edge 浏览器",
-      "command": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "label": "迅游加速器",
+      "command": "C:\\Program Files (x86)\\xunyou\\xunyou.exe",
       "args": [],
       "icon": "slot2.png"
     },
     {
       "id": "slot3",
-      "label": "记事本",
-      "command": "C:\\Windows\\System32\\notepad.exe",
+      "label": "Edge 浏览器",
+      "command": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
       "args": [],
       "icon": "slot3.png"
     },
     {
       "id": "slot4",
-      "label": "计算器",
-      "command": "C:\\Windows\\System32\\calc.exe",
+      "label": "微信",
+      "command": "C:\\Program Files\\Tencent\\Weixin\\Weixin.exe",
       "args": [],
       "icon": "slot4.png"
     },
     {
       "id": "slot5",
-      "label": "下载文件夹",
-      "command": "explorer.exe",
-      "args": ["%USERPROFILE%\\Downloads"],
+      "label": "记事本",
+      "command": "C:\\Windows\\System32\\notepad.exe",
+      "args": [],
       "icon": "slot5.png"
     },
     {
       "id": "slot6",
+      "label": "计算器",
+      "command": "C:\\Windows\\System32\\calc.exe",
+      "args": [],
+      "icon": "slot6.png"
+    },
+    {
+      "id": "slot7",
+      "label": "下载文件夹",
+      "command": "explorer.exe",
+      "args": ["%USERPROFILE%\\Downloads"],
+      "icon": "slot7.png"
+    },
+    {
+      "id": "slot8",
       "label": "锁定电脑",
       "command": "rundll32.exe",
       "args": ["user32.dll,LockWorkStation"],
-      "icon": "slot6.png"
+      "icon": "slot8.png"
     }
   ]
 }

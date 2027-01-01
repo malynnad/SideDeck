@@ -12,7 +12,7 @@ const STATS_INTERVAL = Number(process.env.STATS_INTERVAL || 1000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ACTIONS_FILE = path.join(__dirname, 'actions.json');
 const ICONS_DIR = path.join(__dirname, 'icons');
-const SLOTS_COUNT = 6;
+const SLOTS_COUNT = 8;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

@@ -72,7 +72,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .page-title { font-size: 19px; font-weight: 600; }
 .page-sub { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.6; }
 .page-foot { text-align: center; font-size: 11px; color: var(--muted); opacity: .7; margin-top: 22px; }
-.slot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.slot-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 16px; padding: 18px 6px 14px; min-height: 122px; cursor: pointer; }
 .slot:active:not(:disabled) { border-color: var(--accent); background: #243044; }
 .slot:disabled { opacity: .5; cursor: default; }
@@ -151,6 +151,13 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .slot-grid { gap: 10px; }
   .slot { min-height: 106px; }
   .hero-value { font-size: 36px; }
+}
+@media (max-width: 480px) {
+  .slot-grid { gap: 8px; }
+  .slot { padding: 12px 4px 10px; min-height: 94px; gap: 7px; border-radius: 14px; }
+  .slot img, .slot-initial, .slot-plus { width: 46px; height: 46px; border-radius: 11px; }
+  .slot img { border-radius: 10px; }
+  .slot-name { font-size: 12px; }
 }
 @media (orientation: portrait) {
   .urlbar { flex-basis: 100%; }

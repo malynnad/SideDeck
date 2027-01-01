@@ -24,7 +24,7 @@ namespace SideDeck
     {
         private const int DefaultPort = 8765;
         private const string DefaultToken = "563767";
-        private const int SlotsCount = 6;
+        private const int SlotsCount = 8;
         private static readonly Regex UrlRegex = new Regex(@"https?://[^\s<>""']+", RegexOptions.IgnoreCase);
         private static readonly string[] IconExts = { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico" };
 
@@ -252,29 +252,37 @@ namespace SideDeck
             return new List<object>
             {
                 new Dictionary<string, object> {
-                    { "id", "slot1" }, { "label", "dbooks" },
-                    { "command", @"D:\DBOOK\dbook-windows\build\windows\x64\runner\Release\dbooks.exe" },
+                    { "id", "slot1" }, { "label", "Steam" },
+                    { "command", @"C:\Program Files (x86)\Steam\steam.exe" },
                     { "args", new object[0] }, { "icon", "slot1.png" } },
                 new Dictionary<string, object> {
-                    { "id", "slot2" }, { "label", "Edge 浏览器" },
-                    { "command", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" },
+                    { "id", "slot2" }, { "label", "迅游加速器" },
+                    { "command", @"C:\Program Files (x86)\xunyou\xunyou.exe" },
                     { "args", new object[0] }, { "icon", "slot2.png" } },
                 new Dictionary<string, object> {
-                    { "id", "slot3" }, { "label", "记事本" },
-                    { "command", @"C:\Windows\System32\notepad.exe" },
+                    { "id", "slot3" }, { "label", "Edge 浏览器" },
+                    { "command", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" },
                     { "args", new object[0] }, { "icon", "slot3.png" } },
                 new Dictionary<string, object> {
-                    { "id", "slot4" }, { "label", "计算器" },
-                    { "command", @"C:\Windows\System32\calc.exe" },
+                    { "id", "slot4" }, { "label", "微信" },
+                    { "command", @"C:\Program Files\Tencent\Weixin\Weixin.exe" },
                     { "args", new object[0] }, { "icon", "slot4.png" } },
                 new Dictionary<string, object> {
-                    { "id", "slot5" }, { "label", "下载文件夹" },
-                    { "command", "explorer.exe" },
-                    { "args", new object[] { @"%USERPROFILE%\Downloads" } }, { "icon", "slot5.png" } },
+                    { "id", "slot5" }, { "label", "记事本" },
+                    { "command", @"C:\Windows\System32\notepad.exe" },
+                    { "args", new object[0] }, { "icon", "slot5.png" } },
                 new Dictionary<string, object> {
-                    { "id", "slot6" }, { "label", "锁定电脑" },
+                    { "id", "slot6" }, { "label", "计算器" },
+                    { "command", @"C:\Windows\System32\calc.exe" },
+                    { "args", new object[0] }, { "icon", "slot6.png" } },
+                new Dictionary<string, object> {
+                    { "id", "slot7" }, { "label", "下载文件夹" },
+                    { "command", "explorer.exe" },
+                    { "args", new object[] { @"%USERPROFILE%\Downloads" } }, { "icon", "slot7.png" } },
+                new Dictionary<string, object> {
+                    { "id", "slot8" }, { "label", "锁定电脑" },
                     { "command", "rundll32.exe" },
-                    { "args", new object[] { "user32.dll,LockWorkStation" } }, { "icon", "slot6.png" } },
+                    { "args", new object[] { "user32.dll,LockWorkStation" } }, { "icon", "slot8.png" } },
             };
         }
 

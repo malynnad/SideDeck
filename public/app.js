@@ -49,7 +49,7 @@ function renderSlots() {
   const box = $('slot-grid');
   box.innerHTML = '';
   const on = !!ws && ws.readyState === WebSocket.OPEN;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     const s = slots[i] || { id: 'slot' + (i + 1), index: i + 1, configured: false, label: '', iconUrl: '' };
     const btn = document.createElement('button');
     btn.type = 'button';

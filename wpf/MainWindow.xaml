@@ -289,13 +289,13 @@
             </DockPanel>
 
             <TextBlock Grid.Row="6" Margin="0,12,0,0" Foreground="#94A3B8" FontSize="12" TextWrapping="Wrap"
-                       Text="提示：设备页面上的 6 个图标在「程序与图标」页配置，保存后自动同步显示。"/>
+                       Text="提示：设备页面上的 8 个图标在「程序与图标」页配置，保存后自动同步显示。"/>
           </Grid>
         </Border>
       </TabItem>
 
       <!-- 程序与图标 -->
-      <TabItem Header="程序与图标（6 槽位）" Style="{StaticResource TabItemStyle}">
+      <TabItem Header="程序与图标（8 槽位）" Style="{StaticResource TabItemStyle}">
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
