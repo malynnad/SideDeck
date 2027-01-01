@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0] - 2027-01-01
+
+清理仓库与历史遗留代码，只保留当前 WPF 控制台 + 本地服务方案。
+
+### 移除
+- 已废弃的浏览器扩展 `extension/`（早期 Edge offscreen 推屏方案）
+- 被 WPF 控制台取代的旧 Python 工具：`main.py`、`push_ui.py`、`send_url.py`、`push_screen.py`、`focus_window.py`；`server.js` 的窗口置前回退逻辑改为仅调用 `SideDeck.exe --focus`
+- 服务端与前端残留的旧推屏协议代码：WebSocket `sender` 角色、`frame` / `tab` / `diag` 消息处理、`/ws` 的本机地址判断
+- 本机临时文件：`__pycache__`、旧 `server.log`、生成的代理证书 `adblock-ca.*`、`wpf/app.miora`
+
+### 新增
+- `README.md`：项目介绍、功能说明、环境要求、使用步骤与目录结构
+- `package-lock.json` 名称与版本同步为 `sidedeck` 0.4.0
+
+---
+
 ## [0.3.0] - 2027-01-01
 
 项目更名为 **SideDeck**，界面文案不再限定 iPad，适配手机、Android 平板与 iPad 等任意带浏览器的设备。

@@ -404,8 +404,6 @@ function connect() {
       renderSlots();
     } else if (msg.type === 'launch-result') {
       showToast(msg.message || (msg.ok ? '已执行' : '执行失败'), msg.ok);
-    } else if (msg.type === 'tab') {
-      $('url-input').value = msg.url || '';
     } else if (msg.type === 'open') {
       if (msg.ts && msg.ts <= lastOpenTs) return;
       lastOpenTs = msg.ts || Date.now();

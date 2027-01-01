@@ -117,12 +117,8 @@ function focusPid(pid) {
   if (!pid) return;
   try {
     const exe = path.join(__dirname, 'wpf', 'bin', 'Release', 'SideDeck.exe');
-    const useWpf = fs.existsSync(exe);
-    const cmd = useWpf ? exe : 'pyw';
-    const args = useWpf
-      ? ['--focus', String(pid)]
-      : ['-3.14', path.join(__dirname, 'focus_window.py'), String(pid)];
-    const child = spawn(cmd, args, {
+    if (!fs.existsSync(exe)) return;
+    const child = spawn(exe, ['--focus', String(pid)], {
       shell: false,
       windowsHide: true,
       creationflags: 0x08000000, // CREATE_NO_WINDOW
@@ -216,8 +212,6 @@ function checkToken(req, url, data) {
 }
 
 const wss = new WebSocketServer({ noServer: true });
-let lastFrame = null;
-let lastTab = null;
 let lastStats = null;
 let lastOpen = null;
 
@@ -480,86 +474,35 @@ async function resolveMobileUrl(target) {
   return value;
 }
 
-function isLocalAddress(addr) {
-  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
-}
-
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname !== '/ws') {
     socket.destroy();
     return;
   }
-  const role = url.searchParams.get('role') === 'sender' ? 'sender' : 'viewer';
   const token = url.searchParams.get('token');
-  if (role === 'viewer' && token !== getToken()) {
+  if (token !== getToken()) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     socket.destroy();
     return;
   }
-  if (role === 'sender' && !isLocalAddress(req.socket.remoteAddress)) {
-    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-    socket.destroy();
-    return;
-  }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    ws.role = role;
+    ws.role = 'viewer';
     wss.emit('connection', ws, req);
   });
 });
 
 wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'hello', role: ws.role, ts: Date.now() }));
-  if (ws.role === 'viewer') {
-    ws.send(JSON.stringify({ type: 'slots', slots: publicSlots() }));
-    if (lastFrame) ws.send(lastFrame);
-    if (lastTab) ws.send(lastTab);
-    ws.send(JSON.stringify({ type: 'stats', data: lastStats }));
-  }
+  ws.send(JSON.stringify({ type: 'slots', slots: publicSlots() }));
+  ws.send(JSON.stringify({ type: 'stats', data: lastStats }));
 
   ws.on('message', async (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (ws.role === 'viewer') {
-      if (msg.type === 'launch') {
-        const result = await runAction(String(msg.id || ''), msg.url);
-        broadcastLaunchResult(msg.id, result);
-      }
-      return;
-    }
-    if (ws.role !== 'sender') return;
-
-    if (msg.type === 'frame') {
-      if (
-        typeof msg.data !== 'string' ||
-        !msg.data.startsWith('data:image/jpeg;base64,') ||
-        msg.data.length < 100 ||
-        msg.data.length > 3_500_000
-      ) {
-        console.log('[frame rejected]', typeof msg.data, typeof msg.data === 'string' ? msg.data.length : 0);
-        return;
-      }
-      console.log('[frame]', Math.round(msg.data.length / 1024) + 'KB', msg.url || '');
-      lastFrame = JSON.stringify({
-        type: 'frame',
-        data: msg.data,
-        url: msg.url || '',
-        title: msg.title || '',
-        w: msg.w || 0,
-        h: msg.h || 0,
-        ts: Date.now(),
-      });
-      broadcast('viewer', lastFrame);
-    } else if (msg.type === 'tab') {
-      lastTab = JSON.stringify({
-        type: 'tab',
-        url: msg.url || '',
-        title: msg.title || '',
-        ts: Date.now(),
-      });
-      broadcast('viewer', lastTab);
-    } else if (msg.type === 'diag') {
-      console.log('[ext diag]', msg.error || msg.state || '', msg.url || '');
+    if (msg.type === 'launch') {
+      const result = await runAction(String(msg.id || ''), msg.url);
+      broadcastLaunchResult(msg.id, result);
     }
   });
 
