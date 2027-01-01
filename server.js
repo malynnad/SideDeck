@@ -289,7 +289,7 @@ const server = http.createServer((req, res) => {
     let viewerCount = 0;
     for (const c of wss.clients) if (c.role === 'viewer' && c.readyState === 1) viewerCount++;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-      .end(JSON.stringify({ ok: true, token: getToken(), port: PORT, viewerCount, ip: lanAddresses()[0] || '127.0.0.1', dns: dnsFilter.status(), proxy: proxyFilter.status(), batteryDevices: deviceBattery.catalog() }));
+      .end(JSON.stringify({ ok: true, token: getToken(), port: PORT, viewerCount, ip: lanAddresses()[0] || '127.0.0.1', dns: dnsFilter.status(), proxy: proxyFilter.status(), batteryDevices: deviceBattery.catalog(), stats: lastStats }));
     return;
   }
 

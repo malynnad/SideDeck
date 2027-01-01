@@ -2,6 +2,7 @@ node_modules/
 __pycache__/
 *.pyc
 server.log
+server-launch.log
 history.json
 .preview-profile/
 dns.json

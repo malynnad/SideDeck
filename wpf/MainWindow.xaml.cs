@@ -46,6 +46,20 @@ namespace IpadSecondScreen
         private bool _building = true;
         private bool _allowExit;
         private System.Windows.Forms.NotifyIcon _tray;
+        private System.Windows.Forms.ContextMenu _trayMenu;
+        private System.Windows.Forms.MenuItem _trayMonitorItem;
+        private System.Windows.Forms.MenuItem _trayGpuItem;
+        private System.Windows.Forms.MenuItem _traySysItem;
+        private System.Windows.Forms.MenuItem _trayBatteryAnchor;
+        private readonly List<System.Windows.Forms.MenuItem> _trayBatteryItems = new List<System.Windows.Forms.MenuItem>();
+        private string _trayBattSig = "";
+        private MonitorPanelWindow _monitorWindow;
+        private Dictionary<string, object> _lastGpu;
+        private Dictionary<string, object> _lastCpu;
+        private Dictionary<string, object> _lastMem;
+        private List<object> _lastBattery = new List<object>();
+        private int _ensureBusy;
+        private DateTime _lastEnsure = DateTime.MinValue;
         private int _port;
         private string _token;
         private List<string> _history = new List<string>();
@@ -98,27 +112,32 @@ namespace IpadSecondScreen
             Loaded += (s, e) =>
             {
                 InitTray();
-                EnsureServer();
+                Task.Run(() => EnsureServer(false));
                 PollStatusAsync();
                 _pollTimer.Start();
                 ReadClipSilent();
             };
             Closing += (s, e) =>
             {
-                _saveTimer.Stop();
-                _pollTimer.Stop();
                 if (!_allowExit)
                 {
+                    // 只是收进托盘：服务、托盘信息与监控面板必须继续刷新，轮询定时器不能停
                     e.Cancel = true;
                     Hide();
                     _tray?.ShowBalloonTip(2500, "iPadConsole", "控制台已收进托盘，服务与 iPad 保持连接；右键托盘图标可彻底退出。", System.Windows.Forms.ToolTipIcon.Info);
                     return;
                 }
+                _saveTimer.Stop();
+                _pollTimer.Stop();
                 if (_tray != null)
                 {
                     _tray.Visible = false;
                     _tray.Dispose();
                     _tray = null;
+                }
+                if (_monitorWindow != null)
+                {
+                    try { var mw = _monitorWindow; _monitorWindow = null; mw.Close(); } catch { }
                 }
             };
         }
@@ -134,13 +153,56 @@ namespace IpadSecondScreen
             if (icon == null) icon = System.Drawing.SystemIcons.Application;
 
             _tray = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "iPadConsole", Visible = true };
-            var menu = new System.Windows.Forms.ContextMenu();
-            menu.MenuItems.Add("打开控制台", (s, e) => ShowWindow());
-            menu.MenuItems.Add("-");
-            menu.MenuItems.Add("停止服务并退出", (s, e) => ExitApp(true));
-            menu.MenuItems.Add("仅退出控制台（保留服务）", (s, e) => ExitApp(false));
-            _tray.ContextMenu = menu;
+            _trayMenu = new System.Windows.Forms.ContextMenu();
+            _trayMonitorItem = new System.Windows.Forms.MenuItem("显示监控面板", (s, e) => ToggleMonitorWindow());
+            _trayMenu.MenuItems.Add(_trayMonitorItem);
+            _trayMenu.MenuItems.Add("-");
+            _trayGpuItem = new System.Windows.Forms.MenuItem("GPU 读取中…", (s, e) => ShowMonitorWindow());
+            _traySysItem = new System.Windows.Forms.MenuItem("CPU -- · 内存 --", (s, e) => ShowMonitorWindow());
+            _trayMenu.MenuItems.Add(_trayGpuItem);
+            _trayMenu.MenuItems.Add(_traySysItem);
+            _trayBatteryAnchor = new System.Windows.Forms.MenuItem("-");
+            _trayMenu.MenuItems.Add(_trayBatteryAnchor);
+            _trayMenu.MenuItems.Add("打开控制台", (s, e) => ShowWindow());
+            _trayMenu.MenuItems.Add("-");
+            _trayMenu.MenuItems.Add("停止服务并退出", (s, e) => ExitApp(true));
+            _trayMenu.MenuItems.Add("仅退出控制台（保留服务）", (s, e) => ExitApp(false));
+            _tray.ContextMenu = _trayMenu;
             _tray.DoubleClick += (s, e) => ShowWindow();
+        }
+
+        private void ToggleMonitorWindow()
+        {
+            if (_monitorWindow != null && _monitorWindow.IsVisible)
+            {
+                _monitorWindow.Hide();
+                return;
+            }
+            ShowMonitorWindow();
+        }
+
+        private void ShowMonitorWindow()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (_monitorWindow == null)
+                {
+                    _monitorWindow = new MonitorPanelWindow();
+                    _monitorWindow.Closed += (o, e) => { _monitorWindow = null; SyncTrayMonitorText(); };
+                    _monitorWindow.IsVisibleChanged += (o, e) => SyncTrayMonitorText();
+                    _monitorWindow.UpdateStats(_lastGpu, _lastCpu, _lastMem, _lastBattery);
+                    _monitorWindow.Show();
+                }
+                if (!_monitorWindow.IsVisible) _monitorWindow.Show();
+                _monitorWindow.Activate();
+                SyncTrayMonitorText();
+            });
+        }
+
+        private void SyncTrayMonitorText()
+        {
+            if (_trayMonitorItem == null) return;
+            _trayMonitorItem.Text = _monitorWindow != null && _monitorWindow.IsVisible ? "隐藏监控面板" : "显示监控面板";
         }
 
         private void ShowWindow()
@@ -151,6 +213,11 @@ namespace IpadSecondScreen
                 WindowState = WindowState.Normal;
                 Topmost = TopmostCheck.IsChecked == true;
                 Activate();
+                if (!_pollTimer.IsEnabled)
+                {
+                    _pollTimer.Start();
+                    PollStatusAsync();
+                }
             });
         }
 
@@ -904,11 +971,13 @@ namespace IpadSecondScreen
                         UpdateDnsStatus(st);
                         UpdateProxyStatus(st);
                         UpdateBatteryStatus(st);
+                        UpdateMonitor(st);
                         return;
                     }
                     catch { }
                 }
                 SetStatus(false, "服务未启动", 0);
+                UpdateMonitor(null);
                 DnsText.Text = "服务未启动";
                 DnsText.Foreground = System.Windows.Media.Brushes.SlateGray;
                 ProxyText.Text = "服务未启动";
@@ -928,7 +997,145 @@ namespace IpadSecondScreen
                     BatteryMsg.Text = "等待服务启动…";
                     _batteryBuilding = false;
                 }
+                AutoRestartServerIfNeeded();
             }));
+        }
+
+        // ---------- 托盘监控信息 ----------
+
+        private static double? NumOf(Dictionary<string, object> d, string key)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return null;
+            double x;
+            if (double.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x)) return x;
+            return null;
+        }
+
+        private static string KindLabelOf(string kind)
+        {
+            switch (kind)
+            {
+                case "mouse": return "鼠标";
+                case "headset": return "耳机";
+                case "keyboard": return "键盘";
+                case "gamepad": return "手柄";
+                case "phone": return "手机";
+                case "speaker": return "音箱";
+                default: return "蓝牙";
+            }
+        }
+
+        // st 为 /api/status 的返回；st 为 null 表示服务未启动。stats 来自服务端每秒采集的实时数据。
+        private void UpdateMonitor(Dictionary<string, object> st)
+        {
+            Dictionary<string, object> stats = null;
+            if (st != null)
+            {
+                object raw;
+                if (st.TryGetValue("stats", out raw)) stats = raw as Dictionary<string, object>;
+            }
+
+            _lastGpu = null;
+            _lastCpu = null;
+            _lastMem = null;
+            _lastBattery = new List<object>();
+            string gpuLine, sysLine, tip;
+
+            if (stats == null)
+            {
+                gpuLine = st == null ? "GPU -- · 服务未启动" : "GPU -- · 等待采集…";
+                sysLine = "CPU -- · 内存 --";
+                tip = st == null ? "iPadConsole · 服务未启动" : "iPadConsole · 正在采集…";
+            }
+            else
+            {
+                object rawGpu, rawCpu, rawMem, rawBat;
+                if (stats.TryGetValue("gpu", out rawGpu)) _lastGpu = rawGpu as Dictionary<string, object>;
+                if (stats.TryGetValue("cpu", out rawCpu)) _lastCpu = rawCpu as Dictionary<string, object>;
+                if (stats.TryGetValue("mem", out rawMem)) _lastMem = rawMem as Dictionary<string, object>;
+                if (stats.TryGetValue("battery", out rawBat)) _lastBattery = AsObjectList(rawBat);
+
+                double? temp = NumOf(_lastGpu, "temp");
+                double? util = NumOf(_lastGpu, "util");
+                double? power = NumOf(_lastGpu, "power");
+                double? cpu = NumOf(_lastCpu, "usage");
+                double? memPct = NumOf(_lastMem, "percent");
+
+                string tempStr = temp.HasValue ? Math.Round(temp.Value).ToString("0") + "°C" : "--";
+                string cpuStr = cpu.HasValue ? Math.Round(cpu.Value).ToString("0") + "%" : "--";
+                string memStr = memPct.HasValue ? memPct.Value.ToString("0.#") + "%" : "--";
+
+                gpuLine = _lastGpu == null
+                    ? "GPU 不可用"
+                    : "GPU " + tempStr + (util.HasValue ? " · 占用 " + Math.Round(util.Value).ToString("0") + "%" : "")
+                        + (power.HasValue ? " · " + Math.Round(power.Value).ToString("0") + "W" : "");
+                sysLine = "CPU " + cpuStr + " · 内存 " + memStr;
+
+                tip = "GPU " + tempStr + " · CPU " + cpuStr + " · 内存 " + memStr;
+                foreach (var x in _lastBattery)
+                {
+                    var d = x as Dictionary<string, object>;
+                    if (d == null) continue;
+                    double? bp = NumOf(d, "percent");
+                    bool bc = d.ContainsKey("connected") && Convert.ToBoolean(d["connected"]);
+                    if (!bc || !bp.HasValue || bp.Value < 0) continue;
+                    string extra = " · " + Str(d, "name") + " " + Math.Round(bp.Value).ToString("0") + "%";
+                    if ((tip + extra).Length <= 63) tip += extra;
+                    else break;
+                }
+            }
+            if (tip.Length > 63) tip = tip.Substring(0, 63);
+
+            if (_trayGpuItem != null) _trayGpuItem.Text = gpuLine;
+            if (_traySysItem != null) _traySysItem.Text = sysLine;
+            UpdateTrayBatteryItems();
+            if (_tray != null)
+            {
+                try { _tray.Text = tip; } catch { }
+            }
+            if (_monitorWindow != null) _monitorWindow.UpdateStats(_lastGpu, _lastCpu, _lastMem, _lastBattery);
+        }
+
+        private void UpdateTrayBatteryItems()
+        {
+            if (_trayMenu == null) return;
+            var sig = new StringBuilder();
+            foreach (var x in _lastBattery)
+            {
+                var d = x as Dictionary<string, object>;
+                if (d == null) continue;
+                sig.Append(Str(d, "name")).Append('|').Append(Str(d, "percent")).Append('|')
+                   .Append(Str(d, "connected")).Append('|').Append(Str(d, "sleeping")).Append('|')
+                   .Append(Str(d, "charging")).Append(';');
+            }
+            string s = sig.ToString();
+            if (s == _trayBattSig) return;
+            _trayBattSig = s;
+
+            foreach (var it in _trayBatteryItems) _trayMenu.MenuItems.Remove(it);
+            _trayBatteryItems.Clear();
+            int idx = _trayBatteryAnchor != null ? _trayMenu.MenuItems.IndexOf(_trayBatteryAnchor) : -1;
+            if (idx < 0) idx = _trayMenu.MenuItems.Count;
+
+            foreach (var x in _lastBattery)
+            {
+                var d = x as Dictionary<string, object>;
+                if (d == null) continue;
+                string name = Str(d, "name");
+                if (string.IsNullOrEmpty(name)) name = "未知设备";
+                double? bp = NumOf(d, "percent");
+                bool connected = d.ContainsKey("connected") && Convert.ToBoolean(d["connected"]);
+                bool sleeping = d.ContainsKey("sleeping") && Convert.ToBoolean(d["sleeping"]);
+                bool charging = d.ContainsKey("charging") && Convert.ToBoolean(d["charging"]);
+                string pct = bp.HasValue && bp.Value >= 0 ? Math.Round(bp.Value).ToString("0") + "%" : "--";
+                string state = charging ? "充电中" : sleeping ? "休眠" : connected ? "" : "未连接";
+                string text = KindLabelOf(Str(d, "kind")) + " · " + name + "  " + pct + (state.Length > 0 ? "（" + state + "）" : "");
+                var mi = new System.Windows.Forms.MenuItem(text, (o, e) => ShowMonitorWindow());
+                _trayMenu.MenuItems.Add(idx++, mi);
+                _trayBatteryItems.Add(mi);
+            }
         }
 
         private void SetStatus(bool ok, string text, int? viewers = null)
@@ -962,20 +1169,64 @@ namespace IpadSecondScreen
             return "node.exe";
         }
 
-        private void EnsureServer()
+        // 启动服务。返回 true 表示服务已就绪。并发/节流保护：同一时间只允许一次尝试，
+        // force=false 时 6 秒内不重复尝试（供轮询失败后自动重试调用）。
+        private bool EnsureServer(bool force)
         {
-            try { HttpGet("/api/status", _token, 1500); return; }
-            catch { }
-
-            string node = FindNode();
-            string logPath = Path.Combine(_root, "server.log");
-            if (!NativeProc.StartDetached(node, "server.js", _root, logPath)) return;
-            for (int i = 0; i < 25; i++)
+            if (System.Threading.Interlocked.CompareExchange(ref _ensureBusy, 1, 0) != 0) return false;
+            try
             {
-                System.Threading.Thread.Sleep(200);
-                try { HttpGet("/api/status", _token, 1000); return; }
+                if (!force && (DateTime.UtcNow - _lastEnsure).TotalSeconds < 6) return false;
+                _lastEnsure = DateTime.UtcNow;
+
+                try { HttpGet("/api/status", _token, 1500); return true; }
                 catch { }
+
+                string node = FindNode();
+                string logPath = Path.Combine(_root, "server.log");
+                int err;
+                bool started = NativeProc.StartDetached(node, "server.js", _root, logPath, out err);
+                if (!started)
+                {
+                    AppendLaunchLog("CreateProcess failed node=" + node + " cwd=" + _root + " err=" + err);
+                    return false;
+                }
+                for (int i = 0; i < 25; i++)
+                {
+                    System.Threading.Thread.Sleep(200);
+                    try { HttpGet("/api/status", _token, 1000); return true; }
+                    catch { }
+                }
+                AppendLaunchLog("server not responding after launch node=" + node);
+                return false;
             }
+            catch (Exception ex)
+            {
+                AppendLaunchLog("EnsureServer exception: " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                System.Threading.Interlocked.Exchange(ref _ensureBusy, 0);
+            }
+        }
+
+        private void AppendLaunchLog(string line)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(_root, "server-launch.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + "\r\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        // 轮询发现服务不在时调用：后台尝试重新拉起，不阻塞界面
+        private void AutoRestartServerIfNeeded()
+        {
+            if (System.Threading.Volatile.Read(ref _ensureBusy) != 0) return;
+            if ((DateTime.UtcNow - _lastEnsure).TotalSeconds < 6) return;
+            Task.Run(() => EnsureServer(false));
         }
 
         // ---------- 剪贴板与推送 ----------
@@ -1112,7 +1363,7 @@ namespace IpadSecondScreen
             {
                 SettingsMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
                 SettingsMsg.Text = "密钥已更新，请用新地址打开 iPad";
-                Task.Run(() => EnsureServer());
+                Task.Run(() => EnsureServer(true));
                 PollStatusAsync();
                 return;
             }
@@ -1135,7 +1386,7 @@ namespace IpadSecondScreen
                 System.Threading.Thread.Sleep(350);
             }).ContinueWith(t => Dispatcher.Invoke(() =>
             {
-                EnsureServer();
+                EnsureServer(true);
                 PollStatusAsync();
                 bool ok = false;
                 try { HttpGet("/api/status", _token, 1200); ok = true; } catch { }
@@ -1186,15 +1437,22 @@ namespace IpadSecondScreen
         private static extern bool CreateProcess(string app, string cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
 
-        public static bool StartDetached(string exe, string args, string cwd, string logFile)
+        public static bool StartDetached(string exe, string args, string cwd, string logFile, out int lastError)
         {
+            lastError = 0;
             var sa = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)), bInheritHandle = true };
-            IntPtr log = CreateFile(logFile, 0x40000000, 2, sa, 4, 0x80, IntPtr.Zero); // GENERIC_WRITE, FILE_SHARE_READ|WRITE, OPEN_APPEND, FILE_ATTRIBUTE_NORMAL
-            var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), dwFlags = 0x100, hStdOutput = log, hStdError = log }; // STARTF_USESTDHANDLES
+            IntPtr log = CreateFile(logFile, 0x40000000, 2, sa, 4, 0x80, IntPtr.Zero); // GENERIC_WRITE, FILE_SHARE_READ|WRITE, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL
+            bool hasLog = log != IntPtr.Zero && log != new IntPtr(-1);
+            int logErr = hasLog ? 0 : Marshal.GetLastWin32Error();
+            var si = hasLog
+                ? new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), dwFlags = 0x100, hStdOutput = log, hStdError = log } // STARTF_USESTDHANDLES
+                : new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)) };
             PROCESS_INFORMATION pi;
             // DETACHED_PROCESS (0x8) | CREATE_NEW_PROCESS_GROUP (0x200)：与 Python 版一致，保证 server.js 再启动 GUI 程序可见
-            bool ok = CreateProcess(exe, "\"" + exe + "\" " + args, IntPtr.Zero, IntPtr.Zero, true, 0x208, IntPtr.Zero, cwd, ref si, out pi);
-            if (log != IntPtr.Zero) CloseHandle(log);
+            bool ok = CreateProcess(exe, "\"" + exe + "\" " + args, IntPtr.Zero, IntPtr.Zero, hasLog, 0x208, IntPtr.Zero, cwd, ref si, out pi);
+            if (!ok) lastError = Marshal.GetLastWin32Error();
+            else if (!hasLog) lastError = logErr;
+            if (hasLog) CloseHandle(log);
             if (ok) { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
             return ok;
         }
