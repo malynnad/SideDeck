@@ -18,7 +18,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Image = System.Windows.Controls.Image;
 
-namespace IpadSecondScreen
+namespace SideDeck
 {
     public partial class MainWindow : Window
     {
@@ -124,7 +124,7 @@ namespace IpadSecondScreen
                     // 只是收进托盘：服务、托盘信息与监控面板必须继续刷新，轮询定时器不能停
                     e.Cancel = true;
                     Hide();
-                    _tray?.ShowBalloonTip(2500, "iPadConsole", "控制台已收进托盘，服务与 iPad 保持连接；右键托盘图标可彻底退出。", System.Windows.Forms.ToolTipIcon.Info);
+                    _tray?.ShowBalloonTip(2500, "SideDeck", "控制台已收进托盘，服务与设备保持连接；右键托盘图标可彻底退出。", System.Windows.Forms.ToolTipIcon.Info);
                     return;
                 }
                 _saveTimer.Stop();
@@ -152,7 +152,7 @@ namespace IpadSecondScreen
             catch { }
             if (icon == null) icon = System.Drawing.SystemIcons.Application;
 
-            _tray = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "iPadConsole", Visible = true };
+            _tray = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "SideDeck", Visible = true };
             _trayMenu = new System.Windows.Forms.ContextMenu();
             _trayMonitorItem = new System.Windows.Forms.MenuItem("显示监控面板", (s, e) => ToggleMonitorWindow());
             _trayMenu.MenuItems.Add(_trayMonitorItem);
@@ -330,7 +330,7 @@ namespace IpadSecondScreen
                 string err = dns.ContainsKey("error") ? Convert.ToString(dns["error"]) : "";
                 if (!en)
                 {
-                    DnsText.Text = "已关闭（iPad 继续用路由器 DNS）";
+                    DnsText.Text = "已关闭（设备继续用路由器 DNS）";
                     DnsText.Foreground = System.Windows.Media.Brushes.SlateGray;
                 }
                 else if (!lis)
@@ -340,7 +340,7 @@ namespace IpadSecondScreen
                 }
                 else
                 {
-                    DnsText.Text = "iPad 的 Wi-Fi DNS 填 " + ip + " · 规则 " + rules + " 条 · 已拦截 " + blocked + " 次";
+                    DnsText.Text = "设备 Wi-Fi 的 DNS 填 " + ip + " · 规则 " + rules + " 条 · 已拦截 " + blocked + " 次";
                     DnsText.Foreground = System.Windows.Media.Brushes.SeaGreen;
                 }
             }
@@ -410,7 +410,7 @@ namespace IpadSecondScreen
                 }
                 else
                 {
-                    ProxyText.Text = "iPad Wi-Fi 代理填 " + ip + ":" + port + "（先装证书 /adblock-ca.crt）· 已净化 " + injected + " 页 · 拦截 " + blocked + " 次";
+                    ProxyText.Text = "设备 Wi-Fi 代理填 " + ip + ":" + port + "（先装证书 /adblock-ca.crt）· 已净化 " + injected + " 页 · 拦截 " + blocked + " 次";
                     ProxyText.Foreground = System.Windows.Media.Brushes.SeaGreen;
                 }
             }
@@ -450,7 +450,7 @@ namespace IpadSecondScreen
                 {
                     BatteryPanel.Children.Add(new TextBlock
                     {
-                        Text = "暂未发现外设。连接蓝牙耳机 / 蓝牙鼠标 / GameSir 手柄后这里会出现设备，勾选即可在 iPad 上显示。",
+                        Text = "暂未发现外设。连接蓝牙耳机 / 蓝牙鼠标 / GameSir 手柄后这里会出现设备，勾选即可在设备上显示。",
                         Foreground = System.Windows.Media.Brushes.SlateGray,
                         FontSize = 12,
                         TextWrapping = TextWrapping.Wrap,
@@ -537,7 +537,7 @@ namespace IpadSecondScreen
                         row.Child = grid;
                         BatteryPanel.Children.Add(row);
                     }
-                    BatteryMsg.Text = "共 " + arr.Count + " 个外设，已启用 " + onCount + " 个 · 勾选后立即同步到 iPad · 每 10 秒刷新";
+                    BatteryMsg.Text = "共 " + arr.Count + " 个外设，已启用 " + onCount + " 个 · 勾选后立即同步到设备 · 每 10 秒刷新";
                 }
                 _batteryBuilding = false;
             }
@@ -824,7 +824,7 @@ namespace IpadSecondScreen
             {
                 SaveConfig(cfg);
                 SlotMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
-                SlotMsg.Text = (auto ? "已自动同步到 iPad · " : "已保存并同步到 iPad · ") + DateTime.Now.ToString("HH:mm:ss");
+                SlotMsg.Text = (auto ? "已自动同步到设备 · " : "已保存并同步到设备 · ") + DateTime.Now.ToString("HH:mm:ss");
             }
             catch (Exception ex)
             {
@@ -1047,7 +1047,7 @@ namespace IpadSecondScreen
             {
                 gpuLine = st == null ? "GPU -- · 服务未启动" : "GPU -- · 等待采集…";
                 sysLine = "CPU -- · 内存 --";
-                tip = st == null ? "iPadConsole · 服务未启动" : "iPadConsole · 正在采集…";
+                tip = st == null ? "SideDeck · 服务未启动" : "SideDeck · 正在采集…";
             }
             else
             {
@@ -1144,7 +1144,7 @@ namespace IpadSecondScreen
             StatusText.Text = text;
             if (viewers.HasValue)
             {
-                ViewerText.Text = viewers.Value > 0 ? "iPad 已连接 " + viewers.Value + " 台" : "等待 iPad 连接";
+                ViewerText.Text = viewers.Value > 0 ? "已连接 " + viewers.Value + " 台设备" : "等待设备连接";
                 ViewerText.Foreground = viewers.Value > 0
                     ? System.Windows.Media.Brushes.SeaGreen
                     : System.Windows.Media.Brushes.SlateGray;
@@ -1271,7 +1271,7 @@ namespace IpadSecondScreen
             {
                 Clipboard.SetText(AddrBox.Text);
                 PushMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
-                PushMsg.Text = "iPad 地址与配对码已复制";
+                PushMsg.Text = "访问地址与配对码已复制";
             }
             catch { }
         }
@@ -1310,7 +1310,7 @@ namespace IpadSecondScreen
                     RenderHistory();
                     SetStatus(true, "服务已就绪");
                     PushMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
-                    PushMsg.Text = "已推送到 iPad：" + url;
+                    PushMsg.Text = "已推送到设备：" + url;
                 }
                 else
                 {
@@ -1362,7 +1362,7 @@ namespace IpadSecondScreen
             if (!portChanged)
             {
                 SettingsMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
-                SettingsMsg.Text = "密钥已更新，请用新地址打开 iPad";
+                SettingsMsg.Text = "密钥已更新，请用新地址打开设备";
                 Task.Run(() => EnsureServer(true));
                 PollStatusAsync();
                 return;
@@ -1391,7 +1391,7 @@ namespace IpadSecondScreen
                 bool ok = false;
                 try { HttpGet("/api/status", _token, 1200); ok = true; } catch { }
                 SettingsMsg.Foreground = ok ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.Firebrick;
-                SettingsMsg.Text = ok ? "端口已改为 " + _port + "，请用新地址打开 iPad" : "新端口启动失败，可能已被占用";
+                SettingsMsg.Text = ok ? "端口已改为 " + _port + "，请用新地址打开设备" : "新端口启动失败，可能已被占用";
             }));
         }
 

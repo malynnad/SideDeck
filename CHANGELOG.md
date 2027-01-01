@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0] - 2027-01-01
+
+项目更名为 **SideDeck**，界面文案不再限定 iPad，适配手机、Android 平板与 iPad 等任意带浏览器的设备。
+
+### 变更
+- **更名 SideDeck**：WPF 程序改为 `SideDeck.exe`（`wpf/SideDeck.csproj`，命名空间 `SideDeck`），窗口标题、托盘提示、实时监控面板、服务启动日志（`=== SideDeck ===`）、PWA 名称（`manifest.json`、页面标题与品牌）统一为新名称
+- **设备无关文案**：「等待设备连接」「已连接 N 台设备」「访问地址」「推送到设备」「已推送到设备」「同步到设备」「设备 Wi-Fi 的 DNS / 代理填…」等，替换原先写死的 iPad 提示
+- **本地存储键迁移**：前端 token 改为 `sidedeck_token`，同时兼容读取旧键 `ipad_ss_token`，已配对设备刷新后无需重新扫码
+- **其他标识**：DNS 过滤 User-Agent（`SideDeck-DNSFilter/1.0`）、代理 CA 名称（`SideDeck AdFilter CA`）与下载文件名、`package.json` 的 `name` 改为 `sidedeck` 并补充描述与关键字
+- 历史提交与 CHANGELOG 旧版本段落保留原名；`extension/` 为已废弃的浏览器扩展，未随更名调整
+
+---
+
 ## [0.2.0] - 2027-01-01
 
 本机托盘加入实时监控，并修复托盘/监控面板不刷新与服务启动失败后无法自愈的问题。

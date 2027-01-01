@@ -5,12 +5,12 @@ if not exist %MSBUILD% (
   pause
   exit /b 1
 )
-%MSBUILD% "%~dp0iPadConsole.csproj" /p:Configuration=Release /nologo /v:minimal
+%MSBUILD% "%~dp0SideDeck.csproj" /p:Configuration=Release /nologo /v:minimal
 if errorlevel 1 (
   echo.
   echo BUILD FAILED
 ) else (
   echo.
-  echo Output: %~dp0bin\Release\iPadConsole.exe
+  echo Output: %~dp0bin\Release\SideDeck.exe
 )
 pause

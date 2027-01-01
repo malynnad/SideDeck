@@ -8,8 +8,8 @@
 // 3) GameSir 2.4G 接收器（VID 3537）：node-hid 往 vendor 集合发 GetDeviceInfo 帧读电量。
 //
 // 所有设备都会记入常驻目录（battery-state.json）：鼠标休眠 / 手柄关机后仍保留上一次读数，
-// 显示为「未连接 · 上次 xx%」，不会从 iPad 上忽隐忽现。
-// 用户可在 iPadConsole 的「监控设备」页勾选要显示的外设（写入 battery.json 的 disabled 列表）。
+// 显示为「未连接 · 上次 xx%」，不会从设备端忽隐忽现。
+// 用户可在 SideDeck 的「监控设备」页勾选要显示的外设（写入 battery.json 的 disabled 列表）。
 const koffi = require('koffi');
 const fs = require('fs');
 const path = require('path');
@@ -668,7 +668,7 @@ function list() {
   return sortDevices(Array.from(catalog.values()).filter((e) => !disabled.has(e.key))).map(toPublic);
 }
 
-// 全部已知外设（含未勾选、离线），供 iPadConsole 的「监控设备」页展示
+// 全部已知外设（含未勾选、离线），供 SideDeck 的「监控设备」页展示
 function catalogList() {
   const disabled = loadDisabled();
   return sortDevices(Array.from(catalog.values())).map((e) => ({ ...toPublic(e), enabled: !disabled.has(e.key) }));

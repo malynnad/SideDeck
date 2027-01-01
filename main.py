@@ -216,7 +216,7 @@ class App:
         self.topmost = tk.BooleanVar(value=True)
         self.mode = tk.StringVar(value='auto')
 
-        root.title('iPad 副屏 · 控制台')
+        root.title('SideDeck · 控制台')
         root.geometry('640x720')
         root.minsize(560, 600)
         root.attributes('-topmost', True)
@@ -228,13 +228,13 @@ class App:
         self.dot_id = self.dot.create_oval(2, 2, 10, 10, fill='#ffc857')
         self.status = ttk.Label(top, text='检查服务…')
         self.status.pack(side='left', padx=(6, 0))
-        self.viewer_label = ttk.Label(top, text='iPad 未连接', foreground='#8b93a7')
+        self.viewer_label = ttk.Label(top, text='设备未连接', foreground='#8b93a7')
         self.viewer_label.pack(side='right', padx=(0, 10))
         ttk.Checkbutton(top, text='置顶', variable=self.topmost, command=self.toggle_topmost).pack(side='right')
 
         info = ttk.Frame(root, padding=(12, 0, 12, 8))
         info.pack(fill='x')
-        ttk.Label(info, text='iPad 地址：').pack(side='left')
+        ttk.Label(info, text='访问地址：').pack(side='left')
         self.addr_var = tk.StringVar(value='http://...:8765/?token=' + self.token)
         ttk.Entry(info, textvariable=self.addr_var, state='readonly', font=('Consolas', 9)).pack(side='left', fill='x', expand=True)
         ttk.Button(info, text='复制链接', width=9, command=self.copy_addr).pack(side='left', padx=(6, 0))
@@ -266,7 +266,7 @@ class App:
         row = ttk.Frame(self.page_push)
         row.pack(fill='x')
         ttk.Button(row, text='读剪贴板', width=11, command=self.fill_from_clipboard).pack(side='left')
-        ttk.Button(row, text='推送到 iPad', width=13, command=self.push).pack(side='left', padx=(8, 0))
+        ttk.Button(row, text='推送到设备', width=13, command=self.push).pack(side='left', padx=(8, 0))
         ttk.Label(row, text='打开方式:').pack(side='left', padx=(14, 4))
         ttk.Combobox(row, textvariable=self.mode, values=['auto', 'embed', 'full'], width=7, state='readonly').pack(side='left')
         self.mode.set('auto')
@@ -282,7 +282,7 @@ class App:
 
         ttk.Label(
             self.page_push,
-            text='提示：iPad 副屏页上的 6 个图标在「程序与图标」页配置，保存后自动同步显示。',
+            text='提示：设备端副屏页上的 6 个图标在「程序与图标」页配置，保存后自动同步显示。',
             foreground='#8b93a7',
             wraplength=560,
             justify='left',
@@ -305,7 +305,7 @@ class App:
 
         ttk.Label(
             wrap,
-            text='每个槽位可设置名称、本机程序（.exe / .lnk）与图标文件。改动会自动保存并同步到 iPad。',
+            text='每个槽位可设置名称、本机程序（.exe / .lnk）与图标文件。改动会自动保存并同步到设备。',
             foreground='#8b93a7', wraplength=580, justify='left',
         ).pack(anchor='w', pady=(0, 8))
 
@@ -443,7 +443,7 @@ class App:
         try:
             save_config(self.cfg)
             ts = time.strftime('%H:%M:%S')
-            text = ('已自动同步到 iPad · ' if auto else '已保存并同步到 iPad · ') + ts
+            text = ('已自动同步到设备 · ' if auto else '已保存并同步到设备 · ') + ts
             if hasattr(self, 'slot_msg'):
                 self.slot_msg.config(text=text, foreground='#18965a')
         except Exception as e:
@@ -464,7 +464,7 @@ class App:
         self.status.config(text=text)
         if viewers is not None:
             self.viewer_label.config(
-                text=f'iPad 已连接 {viewers} 台' if viewers else '等待 iPad 连接',
+                text=f'已连接 {viewers} 台设备' if viewers else '等待设备连接',
                 foreground='#18965a' if viewers else '#8b93a7',
             )
 
@@ -484,7 +484,7 @@ class App:
 
     def copy_addr(self):
         if write_clipboard(self.addr_var.get()):
-            self.push_msg.config(text='iPad 地址与配对码已复制', foreground='#18965a')
+            self.push_msg.config(text='访问地址与配对码已复制', foreground='#18965a')
 
     def fill_from_clipboard(self, silent=False):
         url = extract_url(read_clipboard())
@@ -518,7 +518,7 @@ class App:
                 save_history(self.history)
                 self.ui_call(lambda: (
                     self.set_status(True, '服务已就绪'),
-                    self.push_msg.config(text='已推送到 iPad：' + url, foreground='#18965a'),
+                    self.push_msg.config(text='已推送到设备：' + url, foreground='#18965a'),
                     self.render_history(),
                 ))
             else:

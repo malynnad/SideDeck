@@ -1,7 +1,7 @@
 {
-  "name": "副屏 · iPad Second Screen",
-  "short_name": "副屏",
-  "description": "电脑副屏：攻略网页 + 硬件监控 + 快捷启动",
+  "name": "SideDeck",
+  "short_name": "SideDeck",
+  "description": "把手机 / 平板变成电脑副屏：攻略网页 + 硬件监控 + 快捷启动",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",

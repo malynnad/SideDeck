@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 
-namespace IpadSecondScreen
+namespace SideDeck
 {
     public partial class App : Application
     {

@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace IpadSecondScreen
+namespace SideDeck
 {
     // 托盘弹出的轻量实时监控面板：GPU / CPU / 内存 / 外设电量，数据来自 /api/status 的 stats。
     internal class MonitorPanelWindow : Window
@@ -37,7 +37,7 @@ namespace IpadSecondScreen
 
         public MonitorPanelWindow()
         {
-            Title = "iPadConsole 实时监控";
+            Title = "SideDeck 实时监控";
             Width = 326;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;

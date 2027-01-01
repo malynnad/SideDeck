@@ -116,7 +116,7 @@ function validUrl(u) {
 function focusPid(pid) {
   if (!pid) return;
   try {
-    const exe = path.join(__dirname, 'wpf', 'bin', 'Release', 'iPadConsole.exe');
+    const exe = path.join(__dirname, 'wpf', 'bin', 'Release', 'SideDeck.exe');
     const useWpf = fs.existsSync(exe);
     const cmd = useWpf ? exe : 'pyw';
     const args = useWpf
@@ -274,7 +274,7 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(200, {
       'Content-Type': 'application/x-x509-ca-cert',
-      'Content-Disposition': 'attachment; filename="iPadConsole-AdFilter-CA.crt"',
+      'Content-Disposition': 'attachment; filename="SideDeck-AdFilter-CA.crt"',
       'Cache-Control': 'no-store',
     });
     res.end(der);
@@ -670,11 +670,11 @@ function lanAddresses() {
   }, 1000);
   server.listen(PORT, '0.0.0.0', () => {
     const ips = lanAddresses();
-    console.log('=== iPad Second Screen ===');
+    console.log('=== SideDeck ===');
     console.log('Pairing token:', getToken());
     console.log('Local:   http://127.0.0.1:' + PORT);
     for (const ip of ips) {
-      console.log('iPad:    http://' + ip + ':' + PORT + '/?token=' + getToken());
+      console.log('Device:  http://' + ip + ':' + PORT + '/?token=' + getToken());
     }
   });
 })();

@@ -18,13 +18,16 @@ const standalone = window.navigator.standalone === true
   || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 if (standalone) document.documentElement.classList.add('standalone');
 
+const TOKEN_KEY = 'sidedeck_token';
+const LEGACY_TOKEN_KEY = 'ipad_ss_token'; // 旧版本存过的键，读取时兼容，避免已配对设备重新扫码
 function getToken() {
   const p = new URLSearchParams(location.search).get('token');
   if (p) {
-    localStorage.setItem('ipad_ss_token', p);
+    localStorage.setItem(TOKEN_KEY, p);
+    try { localStorage.removeItem(LEGACY_TOKEN_KEY); } catch (e) { /* 忽略 */ }
     history.replaceState(null, '', location.pathname);
   }
-  return localStorage.getItem('ipad_ss_token') || '';
+  return localStorage.getItem(TOKEN_KEY) || localStorage.getItem(LEGACY_TOKEN_KEY) || '';
 }
 
 function setStatus(state, text) {
@@ -79,11 +82,11 @@ function renderSlots() {
       name.textContent = '未配置 ' + (i + 1);
       btn.appendChild(plus);
       btn.appendChild(name);
-      btn.title = '在电脑端 iPadConsole 配置此槽位';
+      btn.title = '在电脑端 SideDeck 配置此槽位';
     }
     btn.onclick = () => s.configured
       ? launchAction(s.id, false)
-      : showToast('该槽位尚未配置，请在电脑端 iPadConsole 设置', false);
+      : showToast('该槽位尚未配置，请在电脑端 SideDeck 设置', false);
     box.appendChild(btn);
   }
 }
@@ -258,7 +261,7 @@ function renderBattery(list) {
   if (!list.length) {
     const empty = document.createElement('div');
     empty.className = 'battery-empty';
-    empty.textContent = '未启用外设（在电脑端 iPadConsole 的「监控设备」页勾选要显示的外设）';
+    empty.textContent = '未启用外设（在电脑端 SideDeck 的「监控设备」页勾选要显示的外设）';
     box.appendChild(empty);
     return;
   }
@@ -433,7 +436,7 @@ $('btn-pair').onclick = () => {
     $('pair-err').textContent = '请输入 6 位数字配对码';
     return;
   }
-  localStorage.setItem('ipad_ss_token', v);
+  localStorage.setItem(TOKEN_KEY, v);
   $('pair-err').textContent = '';
   connect();
 };

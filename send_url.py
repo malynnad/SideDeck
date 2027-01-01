@@ -44,7 +44,7 @@ def main():
         headers={'Content-Type': 'application/json'},
     )
     with urllib.request.urlopen(req, timeout=4) as resp:
-        print('已推送到 iPad:', target, resp.status)
+        print('已推送到设备:', target, resp.status)
 
 
 if __name__ == '__main__':

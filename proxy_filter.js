@@ -2,13 +2,13 @@
 /**
  * 内置网页净化代理（HTTP/HTTPS 中间人），配合 DNS 过滤隐藏残留的广告框/关闭按钮
  *
- * iPad 端设置：
+ * 设备端设置：
  *   1) Wi-Fi 手动代理 → 服务器填电脑 IP，端口默认 8888
  *   2) 用 Safari 打开 http://电脑IP:8765/adblock-ca.crt 安装证书，
  *      并在 设置 → 通用 → 关于本机 → 证书信任设置 里开启完全信任
  *
  * 功能：
- *   - 命中 DNS 黑名单的请求直接 204/403，避免 iPad 空等
+ *   - 命中 DNS 黑名单的请求直接 204/403，避免设备空等
  *   - HTML 页面注入一段 CSS + 兼容旧 Safari 的 ES5 脚本，隐藏空白广告容器、带“广告/关闭”的浮层
  *   - 其余资源原样流式转发，不缓冲
  *
@@ -267,8 +267,8 @@ function ensureCA() {
     cert.validity.notBefore = new Date(Date.now() - 24 * 3600 * 1000);
     cert.validity.notAfter = new Date(Date.now() + 3650 * 24 * 3600 * 1000);
     const attrs = [
-      { name: 'commonName', value: 'iPadConsole AdFilter CA' },
-      { name: 'organizationName', value: 'iPadConsole' },
+      { name: 'commonName', value: 'SideDeck AdFilter CA' },
+      { name: 'organizationName', value: 'SideDeck' },
     ];
     cert.setSubject(attrs);
     cert.setIssuer(attrs);
@@ -398,7 +398,7 @@ function forwardRequest(req, res, target, isHttps) {
     const wantsHtml = String(req.headers.accept || '').indexOf('text/html') >= 0;
     if (wantsHtml) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Blocked by iPadConsole ad filter');
+      res.end('Blocked by SideDeck ad filter');
     } else {
       res.writeHead(204);
       res.end();
@@ -514,8 +514,8 @@ function handleRequest(req, res, isHttps) {
       // 直接访问代理端口：给出说明页
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end('<meta charset="utf-8"><body style="font-family:sans-serif;padding:24px;line-height:1.7">' +
-        '<h3>iPadConsole 网页净化代理</h3><p>这是代理端口，不能直接当网页访问。<br>' +
-        '请在 iPad 的 Wi-Fi 设置里把 HTTP 代理指向本机，并在 Safari 打开 ' +
+        '<h3>SideDeck 网页净化代理</h3><p>这是代理端口，不能直接当网页访问。<br>' +
+        '请在设备的 Wi-Fi 设置里把 HTTP 代理指向本机，并在浏览器打开 ' +
         '<code>http://电脑IP:' + (state.cfg.port) + '/adblock-ca.crt</code> 安装证书。</p></body>');
       return;
     }
@@ -654,7 +654,7 @@ function startServer() {
     proxy.listen(state.cfg.port, '0.0.0.0', () => {
       state.listening = true;
       state.error = '';
-      log('网页净化代理已启动，端口 ' + state.cfg.port + '（iPad Wi-Fi 代理填本机 IP:' + state.cfg.port + '）');
+      log('网页净化代理已启动，端口 ' + state.cfg.port + '（设备 Wi-Fi 代理填本机 IP:' + state.cfg.port + '）');
     });
     state.server = proxy;
   } catch (e) {

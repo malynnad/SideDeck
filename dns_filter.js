@@ -1,7 +1,7 @@
 'use strict';
 /**
- * 内置 DNS 广告过滤（供旧 iPad 等无法装 Safari 拦截扩展的设备使用）
- * iPad 的 Wi-Fi DNS 指向本机 IP 后：
+ * 内置 DNS 广告过滤（供无法安装去广告扩展的设备使用）
+ * 设备 Wi-Fi 的 DNS 指向本机 IP 后：
  *   - 命中黑名单的域名返回 0.0.0.0（A）/ ::（AAAA）
  *   - 其余查询原样转发给上游 DNS（默认阿里 223.5.5.5、腾讯 119.29.29.29）
  * 配置在 dns.json（首次运行自动生成），改完约 2 秒内自动生效，无需重启服务。
@@ -179,7 +179,7 @@ function fetchText(urlStr, redirects) {
     try { u = new URL(urlStr); } catch (e) { reject(e); return; }
     const lib = u.protocol === 'http:' ? http : https;
     const req = lib.get(u, {
-      headers: { 'User-Agent': 'iPadConsole-DNSFilter/1.0', 'Accept': '*/*' },
+      headers: { 'User-Agent': 'SideDeck-DNSFilter/1.0', 'Accept': '*/*' },
       timeout: 25000,
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && left > 0) {
