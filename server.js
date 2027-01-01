@@ -116,8 +116,13 @@ function validUrl(u) {
 function focusPid(pid) {
   if (!pid) return;
   try {
-    const exe = path.join(__dirname, 'wpf', 'bin', 'Release', 'SideDeck.exe');
-    if (!fs.existsSync(exe)) return;
+    // 发布版 SideDeck.exe 在根目录；开发版在 wpf/bin/Release
+    const candidates = [
+      path.join(__dirname, 'SideDeck.exe'),
+      path.join(__dirname, 'wpf', 'bin', 'Release', 'SideDeck.exe'),
+    ];
+    const exe = candidates.find((p) => fs.existsSync(p));
+    if (!exe) return;
     const child = spawn(exe, ['--focus', String(pid)], {
       shell: false,
       windowsHide: true,

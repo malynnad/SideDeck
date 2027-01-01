@@ -1159,8 +1159,23 @@ namespace SideDeck
             }
         }
 
-        private static string FindNode()
+        private string FindNode()
         {
+            // 1) 随发布包附带的 node.exe（根目录、程序目录或 node\runtime 子目录），优先于系统 Node
+            string[] bundledDirs =
+            {
+                _root,
+                AppDomain.CurrentDomain.BaseDirectory,
+                Path.Combine(_root, "node"),
+                Path.Combine(_root, "runtime"),
+            };
+            foreach (var dir in bundledDirs)
+            {
+                if (string.IsNullOrEmpty(dir)) continue;
+                string bundled = Path.Combine(dir, "node.exe");
+                if (File.Exists(bundled)) return bundled;
+            }
+            // 2) 系统 PATH 中的 node
             string pathVar = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (var dir in pathVar.Split(';'))
             {
@@ -1168,6 +1183,7 @@ namespace SideDeck
                 string candidate = Path.Combine(dir.Trim(), "node.exe");
                 if (File.Exists(candidate)) return candidate;
             }
+            // 3) 开发环境回退：WorkBuddy 内置 Node
             string versions = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".workbuddy", "binaries", "node", "versions");
             if (Directory.Exists(versions))
             {

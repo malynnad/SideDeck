@@ -16,3 +16,4 @@ adblock-ca.cer
 wpf/bin/
 wpf/obj/
 wpf/app.miora
+dist/

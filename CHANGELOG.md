@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0] - 2027-01-02
+
+新增 Windows 发布版打包，下载解压即可使用，不再要求本机安装 Node.js。
+
+### 新增
+- **发布打包脚本** `scripts/build-release.js`：生成 `dist/SideDeck-<版本>-win-x64/` 解压即用目录与同名 zip（约 36MB），内含 `SideDeck.exe`、内置 `node.exe`、服务端脚本、`public/`、`icons/`、默认 `actions.json` 与生产 `node_modules`
+- **GitHub Actions** `.github/workflows/release.yml`：推送 `v*` 标签后自动编译 WPF、打包 zip 并创建 GitHub Release
+- **README**：补充「下载发布版」与「打包发布」说明
+
+### 变更
+- `wpf/MainWindow.xaml.cs` `FindNode()` 改为优先使用随包附带的 `node.exe`（根目录 / 程序目录 / `node` / `runtime`），其次系统 PATH，最后才回退到 WorkBuddy 内置 Node
+- `server.js` `focusPid()` 同时支持根目录的 `SideDeck.exe`（发布版）与 `wpf/bin/Release/SideDeck.exe`（源码版）
+- `.gitignore` 增加 `dist/`
+
 ## [0.5.1] - 2027-01-01
 
 修复无法启动需要管理员权限的程序（如迅游加速器）。
