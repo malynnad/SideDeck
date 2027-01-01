@@ -129,6 +129,62 @@ function focusPid(pid) {
   } catch {}
 }
 
+// 以管理员权限启动（针对 requireAdministrator 清单的程序，如迅游加速器）：经 PowerShell Start-Process -Verb RunAs 弹出 UAC
+function runElevated(command, args, cwd, label, id) {
+  return new Promise((resolve) => {
+    const argStr = args
+      .map((a) => (/\s/.test(a) ? '"' + String(a).replace(/"/g, '\\"') + '"' : String(a)))
+      .join(' ');
+    const script = [
+      "$ErrorActionPreference = 'Stop';",
+      'try {',
+      "  if ([string]::IsNullOrEmpty($env:SD_ARGS)) { Start-Process -FilePath $env:SD_CMD -WorkingDirectory $env:SD_CWD -Verb RunAs }",
+      '  else { Start-Process -FilePath $env:SD_CMD -ArgumentList $env:SD_ARGS -WorkingDirectory $env:SD_CWD -Verb RunAs }',
+      '  exit 0',
+      '} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }',
+    ].join(' ');
+    let out = '';
+    try {
+      console.log('[launch elevated]', id, command, argStr.slice(0, 160));
+      const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+        shell: false,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: Object.assign({}, process.env, { SD_CMD: command, SD_ARGS: argStr, SD_CWD: cwd }),
+      });
+      const timer = setTimeout(() => {
+        try { p.kill(); } catch {}
+        resolve({ ok: false, message: '等待管理员权限确认超时：' + label });
+      }, 120000);
+      p.stdout.on('data', (d) => { out += d.toString(); });
+      p.stderr.on('data', (d) => { out += d.toString(); });
+      p.on('error', (e) => {
+        clearTimeout(timer);
+        resolve({ ok: false, message: '启动失败：' + e.message });
+      });
+      p.on('exit', (code) => {
+        clearTimeout(timer);
+        const detail = out.trim().split(/\r?\n/)[0] || '';
+        if (code === 0) {
+          console.log('[launch elevated ok]', id);
+          resolve({ ok: true, message: '已以管理员权限启动：' + label });
+        } else {
+          console.log('[launch elevated fail]', id, code, detail);
+          const canceled = /canceled|cancelled|取消/i.test(detail);
+          resolve({
+            ok: false,
+            message: canceled
+              ? '已取消管理员权限确认：' + label
+              : '启动失败（需要管理员权限）：' + label + (detail ? ' — ' + detail : ''),
+          });
+        }
+      });
+    } catch (e) {
+      resolve({ ok: false, message: '启动失败：' + e.message });
+    }
+  });
+}
+
 function runAction(id, url) {
   let command = '';
   let args = [];
@@ -183,7 +239,16 @@ function runAction(id, url) {
         }
       };
       child.on('error', (e) => {
-        console.log('[launch error]', id, e.message);
+        console.log('[launch error]', id, e.code || '', e.message);
+        // 目标程序清单要求管理员权限（如迅游加速器 requireAdministrator）时，普通权限 spawn 会报 EACCES/UNKNOWN，
+        // 此时改走 ShellExecute runas（电脑上会弹 UAC，确认后即可启动）
+        const needsAdmin = (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'UNKNOWN')
+          && path.isAbsolute(command) && fs.existsSync(command);
+        if (needsAdmin) {
+          broadcastLaunchResult(id, { ok: true, message: '正在请求管理员权限，请在电脑上点「是」：' + label });
+          runElevated(command, args, cwd, label, id).then(done);
+          return;
+        }
         done({ ok: false, message: '启动失败：' + e.message });
       });
       child.on('spawn', () => {
