@@ -54,6 +54,9 @@ namespace SideDeck
         private readonly List<System.Windows.Forms.MenuItem> _trayBatteryItems = new List<System.Windows.Forms.MenuItem>();
         private string _trayBattSig = "";
         private MonitorPanelWindow _monitorWindow;
+        // 托盘左键手势与面板因失焦自动收起的时刻：用于区分“这次点击是关闭面板”还是“打开面板”
+        private DateTime _monitorHiddenAt = DateTime.MinValue;
+        private DateTime _trayLeftDownAt = DateTime.MinValue;
         private Dictionary<string, object> _lastGpu;
         private Dictionary<string, object> _lastCpu;
         private Dictionary<string, object> _lastMem;
@@ -168,7 +171,36 @@ namespace SideDeck
             _trayMenu.MenuItems.Add("停止服务并退出", (s, e) => ExitApp(true));
             _trayMenu.MenuItems.Add("仅退出控制台（保留服务）", (s, e) => ExitApp(false));
             _tray.ContextMenu = _trayMenu;
-            _tray.DoubleClick += (s, e) => ShowWindow();
+            // 左键单击托盘：切换无边框监控面板；右键仍是菜单（含调 DPI、打开控制台）
+            _tray.MouseDown += (s, e) =>
+            {
+                if (e.Button == System.Windows.Forms.MouseButtons.Left)
+                    _trayLeftDownAt = DateTime.UtcNow;
+            };
+            _tray.MouseUp += (s, e) =>
+            {
+                if (e.Button != System.Windows.Forms.MouseButtons.Left) return;
+                Dispatcher.BeginInvoke(new Action(OnTrayLeftClick));
+            };
+        }
+
+        private void OnTrayLeftClick()
+        {
+            var now = DateTime.UtcNow;
+            if (_monitorWindow != null && _monitorWindow.IsVisible)
+            {
+                _monitorWindow.Hide();
+                _monitorHiddenAt = now;
+                return;
+            }
+            // 面板是在“这次左键按下托盘”的过程中因为失焦自动收起的：这次点击就是关闭手势，不要再弹出来。
+            // 留 250ms 余量，兼容 WM_ACTIVATE 比托盘通知早到的情况。
+            if (_monitorHiddenAt != DateTime.MinValue && _monitorHiddenAt >= _trayLeftDownAt.AddMilliseconds(-250))
+            {
+                _monitorHiddenAt = DateTime.MinValue;
+                return;
+            }
+            ShowMonitorWindow();
         }
 
         private void ToggleMonitorWindow()
@@ -176,6 +208,7 @@ namespace SideDeck
             if (_monitorWindow != null && _monitorWindow.IsVisible)
             {
                 _monitorWindow.Hide();
+                _monitorHiddenAt = DateTime.UtcNow;
                 return;
             }
             ShowMonitorWindow();
@@ -187,16 +220,39 @@ namespace SideDeck
             {
                 if (_monitorWindow == null)
                 {
-                    _monitorWindow = new MonitorPanelWindow();
+                    _monitorWindow = new MonitorPanelWindow(SetMouseDpi);
                     _monitorWindow.Closed += (o, e) => { _monitorWindow = null; SyncTrayMonitorText(); };
                     _monitorWindow.IsVisibleChanged += (o, e) => SyncTrayMonitorText();
+                    _monitorWindow.Deactivated += (o, e) => { _monitorHiddenAt = DateTime.UtcNow; };
                     _monitorWindow.UpdateStats(_lastGpu, _lastCpu, _lastMem, _lastBattery);
                     _monitorWindow.Show();
                 }
                 if (!_monitorWindow.IsVisible) _monitorWindow.Show();
                 _monitorWindow.Activate();
+                // 从托盘点击弹出时强制抢到前台焦点：否则首次点击空白处不会触发失焦收起
+                try
+                {
+                    var hwnd = new System.Windows.Interop.WindowInteropHelper(_monitorWindow).Handle;
+                    if (hwnd != IntPtr.Zero) ForceForeground(hwnd);
+                }
+                catch { }
                 SyncTrayMonitorText();
             });
+        }
+
+        private void ForceForeground(IntPtr hwnd)
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == hwnd) return;
+            uint dummy;
+            uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out dummy) : 0;
+            uint curTid = GetCurrentThreadId();
+            bool attached = fgTid != 0 && fgTid != curTid && AttachThreadInput(curTid, fgTid, true);
+            keybd_event(0x12, 0, 0, UIntPtr.Zero); // Alt down：绕过前台锁定
+            SetForegroundWindow(hwnd);
+            BringWindowToTop(hwnd);
+            keybd_event(0x12, 0, 2, UIntPtr.Zero); // Alt up
+            if (attached) AttachThreadInput(curTid, fgTid, false);
         }
 
         private void SyncTrayMonitorText()
@@ -339,17 +395,17 @@ namespace SideDeck
                 if (!en)
                 {
                     DnsText.Text = "已关闭（设备继续用路由器 DNS）";
-                    DnsText.Foreground = System.Windows.Media.Brushes.SlateGray;
+                    DnsText.Foreground = Theme.Muted;
                 }
                 else if (!lis)
                 {
                     DnsText.Text = "未启动：" + (string.IsNullOrEmpty(err) ? "正在启动…" : err);
-                    DnsText.Foreground = System.Windows.Media.Brushes.Firebrick;
+                    DnsText.Foreground = Theme.Danger;
                 }
                 else
                 {
                     DnsText.Text = "设备 Wi-Fi 的 DNS 填 " + ip + " · 规则 " + rules + " 条 · 已拦截 " + blocked + " 次";
-                    DnsText.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                    DnsText.Foreground = Theme.Ok;
                 }
             }
             catch { }
@@ -409,17 +465,17 @@ namespace SideDeck
                 if (!en)
                 {
                     ProxyText.Text = "已关闭（不需要隐藏广告框时保持关闭）";
-                    ProxyText.Foreground = System.Windows.Media.Brushes.SlateGray;
+                    ProxyText.Foreground = Theme.Muted;
                 }
                 else if (!lis)
                 {
                     ProxyText.Text = "未启动：" + (string.IsNullOrEmpty(err) ? "正在启动…" : err);
-                    ProxyText.Foreground = System.Windows.Media.Brushes.Firebrick;
+                    ProxyText.Foreground = Theme.Danger;
                 }
                 else
                 {
                     ProxyText.Text = "设备 Wi-Fi 代理填 " + ip + ":" + port + "（先装证书 /adblock-ca.crt）· 已净化 " + injected + " 页 · 拦截 " + blocked + " 次";
-                    ProxyText.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                    ProxyText.Foreground = Theme.Ok;
                 }
             }
             catch { }
@@ -453,13 +509,13 @@ namespace SideDeck
                 _batterySig = sig;
                 _batteryBuilding = true;
                 BatteryPanel.Children.Clear();
-                BatteryMsg.Foreground = System.Windows.Media.Brushes.SlateGray;
+                BatteryMsg.Foreground = Theme.Muted;
                 if (arr.Count == 0)
                 {
                     BatteryPanel.Children.Add(new TextBlock
                     {
                         Text = "暂未发现外设。连接蓝牙耳机 / 蓝牙鼠标 / GameSir 手柄后这里会出现设备，勾选即可在设备上显示。",
-                        Foreground = System.Windows.Media.Brushes.SlateGray,
+                        Foreground = Theme.Muted,
                         FontSize = 12,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 6, 0, 0)
@@ -487,22 +543,25 @@ namespace SideDeck
 
                         var row = new Border
                         {
-                            Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF1, 0xF5, 0xF9)),
-                            CornerRadius = new CornerRadius(6),
+                            Background = Theme.Panel2,
+                            BorderBrush = Theme.Line,
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(0),
                             Padding = new Thickness(10, 8, 10, 8),
                             Margin = new Thickness(0, 0, 0, 6)
                         };
                         var grid = new Grid();
                         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
+                        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(142) });
 
                         var cb = new CheckBox
                         {
                             Content = name,
                             IsChecked = enabled,
                             VerticalAlignment = VerticalAlignment.Center,
-                            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1F, 0x29, 0x37)),
+                            Style = (Style)FindResource("DarkCheck"),
+                            Foreground = Theme.Paper,
                             ToolTip = BatteryKindLabel(kind) + " · " + key
                         };
                         string k = key;
@@ -512,32 +571,33 @@ namespace SideDeck
                         Grid.SetColumn(cb, 0);
                         grid.Children.Add(cb);
 
+                        bool hasDpi = d.ContainsKey("dpi") && d["dpi"] is Dictionary<string, object>;
+                        double? dpiNow = hasDpi ? NumOf(d["dpi"] as Dictionary<string, object>, "current") : null;
+                        string stateText = BatteryKindLabel(kind) + " · " + (charging ? "充电中" : sleeping ? "休眠" : connected ? "在线" : "离线");
+                        if (dpiNow.HasValue) stateText += " · " + Math.Round(dpiNow.Value).ToString("0") + " DPI";
                         var pctText = new TextBlock
                         {
                             Text = pct >= 0 ? pct + "%" : "--",
-                            FontWeight = FontWeights.SemiBold,
+                            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                            FontWeight = FontWeights.Bold,
                             VerticalAlignment = VerticalAlignment.Center,
                             HorizontalAlignment = HorizontalAlignment.Right,
                             Margin = new Thickness(0, 0, 12, 0),
                             Foreground = pct >= 0
-                                ? new SolidColorBrush(pct <= 20
-                                    ? System.Windows.Media.Color.FromRgb(0xDC, 0x26, 0x26)
-                                    : System.Windows.Media.Color.FromRgb(0x1F, 0x29, 0x37))
-                                : System.Windows.Media.Brushes.SlateGray
+                                ? (pct <= 20 ? Theme.Danger : Theme.Paper)
+                                : Theme.Muted
                         };
                         Grid.SetColumn(pctText, 1);
                         grid.Children.Add(pctText);
 
-                        string stateText = BatteryKindLabel(kind) + " · " + (charging ? "充电中" : sleeping ? "休眠" : connected ? "在线" : "离线");
                         var state = new TextBlock
                         {
                             Text = stateText,
                             FontSize = 11.5,
+                            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                             VerticalAlignment = VerticalAlignment.Center,
                             HorizontalAlignment = HorizontalAlignment.Right,
-                            Foreground = connected && !sleeping
-                                ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x18, 0x96, 0x5A))
-                                : System.Windows.Media.Brushes.SlateGray
+                            Foreground = connected && !sleeping ? Theme.Ok : Theme.Muted
                         };
                         Grid.SetColumn(state, 2);
                         grid.Children.Add(state);
@@ -576,12 +636,12 @@ namespace SideDeck
                 File.WriteAllText(_batteryFile,
                     _json.Serialize(new Dictionary<string, object> { { "disabled", disabled } }),
                     new UTF8Encoding(false));
-                BatteryMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                BatteryMsg.Foreground = Theme.Ok;
                 BatteryMsg.Text = (on ? "已启用：" : "已隐藏：") + name + " · " + DateTime.Now.ToString("HH:mm:ss");
             }
             catch (Exception ex)
             {
-                BatteryMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                BatteryMsg.Foreground = Theme.Danger;
                 BatteryMsg.Text = "保存失败：" + ex.Message;
             }
         }
@@ -712,14 +772,14 @@ namespace SideDeck
                 iconWrap.Children.Add(preview);
                 var badge = new Border
                 {
-                    Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3B, 0x82, 0xF6)),
-                    CornerRadius = new CornerRadius(3),
+                    Background = Theme.Accent,
+                    CornerRadius = new CornerRadius(0),
                     Padding = new Thickness(3, 0, 3, 0),
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Bottom,
                     Margin = new Thickness(-2, 0, 0, -2)
                 };
-                badge.Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 9, Foreground = System.Windows.Media.Brushes.White };
+                badge.Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 9, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontWeight = FontWeights.Bold, Foreground = Theme.Ink };
                 iconWrap.Children.Add(badge);
                 Grid.SetColumn(iconWrap, 0);
                 Grid.SetRow(iconWrap, 0);
@@ -754,7 +814,7 @@ namespace SideDeck
                 grid.Children.Add(btns);
 
                 var argsLine = new DockPanel { Margin = new Thickness(36, 3, 0, 0) };
-                var argsLabel = new TextBlock { Text = "参数", FontSize = 11, Foreground = System.Windows.Media.Brushes.SlateGray, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                var argsLabel = new TextBlock { Text = "参数", FontSize = 11, Foreground = Theme.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
                 DockPanel.SetDock(argsLabel, Dock.Left);
                 argsLine.Children.Add(argsLabel);
                 var argsBox = new TextBox { Style = (Style)FindResource("Input"), Padding = new Thickness(6, 2, 6, 2), FontSize = 11, ToolTip = "启动参数，支持 {url} 占位" };
@@ -831,12 +891,12 @@ namespace SideDeck
             try
             {
                 SaveConfig(cfg);
-                SlotMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                SlotMsg.Foreground = Theme.Ok;
                 SlotMsg.Text = (auto ? "已自动同步到设备 · " : "已保存并同步到设备 · ") + DateTime.Now.ToString("HH:mm:ss");
             }
             catch (Exception ex)
             {
-                SlotMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                SlotMsg.Foreground = Theme.Danger;
                 SlotMsg.Text = "保存失败：" + ex.Message;
             }
         }
@@ -876,7 +936,7 @@ namespace SideDeck
             }
             else
             {
-                SlotMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                SlotMsg.Foreground = Theme.Danger;
                 SlotMsg.Text = "图标格式不支持或文件无法读取";
             }
         }
@@ -987,9 +1047,9 @@ namespace SideDeck
                 SetStatus(false, "服务未启动", 0);
                 UpdateMonitor(null);
                 DnsText.Text = "服务未启动";
-                DnsText.Foreground = System.Windows.Media.Brushes.SlateGray;
+                DnsText.Foreground = Theme.Muted;
                 ProxyText.Text = "服务未启动";
-                ProxyText.Foreground = System.Windows.Media.Brushes.SlateGray;
+                ProxyText.Foreground = Theme.Muted;
                 if (BatteryPanel.Children.Count == 0 || _batterySig != "stopped")
                 {
                     _batterySig = "stopped";
@@ -998,7 +1058,7 @@ namespace SideDeck
                     BatteryPanel.Children.Add(new TextBlock
                     {
                         Text = "服务未启动，暂时无法读取外设电量。",
-                        Foreground = System.Windows.Media.Brushes.SlateGray,
+                        Foreground = Theme.Muted,
                         FontSize = 12,
                         Margin = new Thickness(0, 6, 0, 0)
                     });
@@ -1116,7 +1176,15 @@ namespace SideDeck
                 if (d == null) continue;
                 sig.Append(Str(d, "name")).Append('|').Append(Str(d, "percent")).Append('|')
                    .Append(Str(d, "connected")).Append('|').Append(Str(d, "sleeping")).Append('|')
-                   .Append(Str(d, "charging")).Append(';');
+                   .Append(Str(d, "charging"));
+                var dp = DpiOf(d);
+                if (dp != null)
+                {
+                    sig.Append("|dpi:").Append(Str(dp, "current")).Append(':');
+                    foreach (var o in AsObjectList(dp.ContainsKey("options") ? dp["options"] : null))
+                        sig.Append(Convert.ToString(o)).Append(',');
+                }
+                sig.Append(';');
             }
             string s = sig.ToString();
             if (s == _trayBattSig) return;
@@ -1140,22 +1208,111 @@ namespace SideDeck
                 string pct = bp.HasValue && bp.Value >= 0 ? Math.Round(bp.Value).ToString("0") + "%" : "--";
                 string state = charging ? "充电中" : sleeping ? "休眠" : connected ? "" : "未连接";
                 string text = KindLabelOf(Str(d, "kind")) + " · " + name + "  " + pct + (state.Length > 0 ? "（" + state + "）" : "");
-                var mi = new System.Windows.Forms.MenuItem(text, (o, e) => ShowMonitorWindow());
+                System.Windows.Forms.MenuItem mi;
+                var dpi = DpiOf(d);
+                if (dpi != null)
+                {
+                    // 支持 HID++ 的鼠标：设备项展开为子菜单，可直接切换 DPI
+                    mi = new System.Windows.Forms.MenuItem(text);
+                    string devKey = Str(d, "key");
+                    double? curD = NumOf(dpi, "current");
+                    int cur = curD.HasValue ? (int)Math.Round(curD.Value) : -1;
+                    var options = AsObjectList(dpi.ContainsKey("options") ? dpi["options"] : null);
+                    if (options.Count == 0 && cur > 0) options.Add(cur);
+                    mi.MenuItems.Add(new System.Windows.Forms.MenuItem("DPI（当前 " + (cur > 0 ? cur.ToString() : "--") + "）") { Enabled = false });
+                    foreach (var ov in options)
+                    {
+                        int dpiVal;
+                        if (!int.TryParse(Convert.ToString(ov), out dpiVal)) continue;
+                        var opt = new System.Windows.Forms.MenuItem("DPI " + dpiVal, (o, e) => SetMouseDpi(devKey, dpiVal));
+                        opt.Checked = dpiVal == cur;
+                        mi.MenuItems.Add(opt);
+                    }
+                    mi.MenuItems.Add("-");
+                    mi.MenuItems.Add(new System.Windows.Forms.MenuItem("打开监控面板", (o, e) => ShowMonitorWindow()));
+                }
+                else
+                {
+                    mi = new System.Windows.Forms.MenuItem(text, (o, e) => ShowMonitorWindow());
+                }
                 _trayMenu.MenuItems.Add(idx++, mi);
                 _trayBatteryItems.Add(mi);
             }
         }
 
+        private static Dictionary<string, object> DpiOf(Dictionary<string, object> d)
+        {
+            if (d == null || !d.ContainsKey("dpi")) return null;
+            var dp = d["dpi"] as Dictionary<string, object>;
+            if (dp == null) return null;
+            double? cur = NumOf(dp, "current");
+            if (!cur.HasValue || cur.Value <= 0) return null;
+            return dp;
+        }
+
+        // 托盘菜单点击档位：后台 POST /api/mouse/dpi，失败用气泡提示原因
+        private void SetMouseDpi(string key, int dpi)
+        {
+            string token = _token;
+            Task.Run(() =>
+            {
+                try
+                {
+                    HttpPost("/api/mouse/dpi?token=" + Uri.EscapeDataString(token),
+                        new Dictionary<string, object> { { "key", key }, { "dpi", dpi } }, 4000);
+                    return "";
+                }
+                catch (System.Net.WebException wex)
+                {
+                    try
+                    {
+                        var resp = wex.Response as System.Net.HttpWebResponse;
+                        if (resp != null)
+                        {
+                            using (resp)
+                            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                            {
+                                var j = _json.Deserialize<Dictionary<string, object>>(sr.ReadToEnd());
+                                if (j != null && j.ContainsKey("message")) return Convert.ToString(j["message"]);
+                            }
+                        }
+                    }
+                    catch { }
+                    return "设置 DPI 失败，请确认鼠标在线";
+                }
+                catch (Exception ex)
+                {
+                    return "设置 DPI 失败：" + ex.Message;
+                }
+            }).ContinueWith(t => Dispatcher.Invoke(() =>
+            {
+                string err = t.IsFaulted || t.Result == null ? "设置 DPI 失败" : t.Result;
+                if (!string.IsNullOrEmpty(err))
+                {
+                    if (_tray != null)
+                    {
+                        try { _tray.ShowBalloonTip(2500, "SideDeck · DPI", err, System.Windows.Forms.ToolTipIcon.Warning); } catch { }
+                    }
+                }
+                else
+                {
+                    _trayBattSig = ""; // 下一次轮询重建托盘菜单，刷新勾选状态
+                }
+                PollStatusAsync();
+            }));
+        }
+
         private void SetStatus(bool ok, string text, int? viewers = null)
         {
-            StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(ok ? (byte)0x4F : (byte)0xFF, ok ? (byte)0xD1 : (byte)0x5F, ok ? (byte)0x8B : (byte)0x5F));
+            StatusDot.Fill = new SolidColorBrush(ok ? Theme.AccentColor : Theme.DangerColor);
+            StatusText.Foreground = ok ? Theme.Paper : Theme.Danger;
             StatusText.Text = text;
             if (viewers.HasValue)
             {
                 ViewerText.Text = viewers.Value > 0 ? "已连接 " + viewers.Value + " 台设备" : "等待设备连接";
                 ViewerText.Foreground = viewers.Value > 0
-                    ? System.Windows.Media.Brushes.SeaGreen
-                    : System.Windows.Media.Brushes.SlateGray;
+                    ? Theme.Accent
+                    : Theme.Muted;
             }
         }
 
@@ -1279,12 +1436,12 @@ namespace SideDeck
             if (!string.IsNullOrEmpty(url))
             {
                 UrlBox.Text = url;
-                PushMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                PushMsg.Foreground = Theme.Ok;
                 PushMsg.Text = "已从剪贴板读取网址";
             }
             else
             {
-                PushMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                PushMsg.Foreground = Theme.Danger;
                 PushMsg.Text = "剪贴板里没有网址，请手动粘贴";
             }
         }
@@ -1294,7 +1451,7 @@ namespace SideDeck
             try
             {
                 Clipboard.SetText(AddrBox.Text);
-                PushMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                PushMsg.Foreground = Theme.Ok;
                 PushMsg.Text = "访问地址与配对码已复制";
             }
             catch { }
@@ -1310,7 +1467,7 @@ namespace SideDeck
             string url = ExtractUrl(UrlBox.Text);
             if (string.IsNullOrEmpty(url))
             {
-                PushMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                PushMsg.Foreground = Theme.Danger;
                 PushMsg.Text = "请先输入或粘贴网址";
                 return;
             }
@@ -1333,13 +1490,13 @@ namespace SideDeck
                     SaveHistory();
                     RenderHistory();
                     SetStatus(true, "服务已就绪");
-                    PushMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                    PushMsg.Foreground = Theme.Ok;
                     PushMsg.Text = "已推送到设备：" + url;
                 }
                 else
                 {
                     SetStatus(false, "服务未启动");
-                    PushMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                    PushMsg.Foreground = Theme.Danger;
                     PushMsg.Text = "推送失败：" + t.Result;
                 }
             }));
@@ -1363,14 +1520,14 @@ namespace SideDeck
             int port;
             if (!int.TryParse(PortBox.Text.Trim(), out port) || port < 1 || port > 65535)
             {
-                SettingsMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                SettingsMsg.Foreground = Theme.Danger;
                 SettingsMsg.Text = "端口需为 1–65535 的整数";
                 return;
             }
             string token = TokenBox.Text.Trim();
             if (!Regex.IsMatch(token, @"^\d{6}$"))
             {
-                SettingsMsg.Foreground = System.Windows.Media.Brushes.Firebrick;
+                SettingsMsg.Foreground = Theme.Danger;
                 SettingsMsg.Text = "密钥需为 6 位数字";
                 return;
             }
@@ -1385,14 +1542,14 @@ namespace SideDeck
 
             if (!portChanged)
             {
-                SettingsMsg.Foreground = System.Windows.Media.Brushes.SeaGreen;
+                SettingsMsg.Foreground = Theme.Ok;
                 SettingsMsg.Text = "密钥已更新，请用新地址打开设备";
                 Task.Run(() => EnsureServer(true));
                 PollStatusAsync();
                 return;
             }
 
-            SettingsMsg.Foreground = System.Windows.Media.Brushes.DarkOrange;
+            SettingsMsg.Foreground = Theme.Warn;
             SettingsMsg.Text = "正在切换到端口 " + port + "…";
             string shutdownUrl = "http://127.0.0.1:" + oldPort + "/api/shutdown?token=" + Uri.EscapeDataString(token);
             Task.Run(() =>
@@ -1414,7 +1571,7 @@ namespace SideDeck
                 PollStatusAsync();
                 bool ok = false;
                 try { HttpGet("/api/status", _token, 1200); ok = true; } catch { }
-                SettingsMsg.Foreground = ok ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.Firebrick;
+                SettingsMsg.Foreground = ok ? Theme.Ok : Theme.Danger;
                 SettingsMsg.Text = ok ? "端口已改为 " + _port + "，请用新地址打开设备" : "新端口启动失败，可能已被占用";
             }));
         }
@@ -1423,6 +1580,45 @@ namespace SideDeck
         {
             Topmost = TopmostCheck.IsChecked == true;
         }
+
+        // 无边框窗口：拖动顶部品牌条移动窗口
+        private void BrandBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            try { DragMove(); } catch { /* 未持有鼠标按键时忽略 */ }
+        }
+
+        // 让 DWM 按暗色绘制残留的系统边框/圆角，避免浅色主题下露出白边
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            try
+            {
+                IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                int on = 1;
+                if (DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int)) != 0)
+                    DwmSetWindowAttribute(hwnd, 19, ref on, sizeof(int));
+            }
+            catch { /* 旧版系统无此接口时忽略 */ }
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        // 右上角关闭按钮：与系统关闭一致，收进托盘、服务继续运行
+        private void CloseWindow_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     }
 
     internal static class NativeProc

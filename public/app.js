@@ -55,19 +55,24 @@ function renderSlots() {
     btn.type = 'button';
     btn.className = 'slot' + (s.configured ? '' : ' empty');
     btn.disabled = !on;
+    const idxEl = document.createElement('span');
+    idxEl.className = 's-idx';
+    idxEl.textContent = String(i + 1).padStart(2, '0');
+    btn.appendChild(idxEl);
     if (s.configured) {
+      const ico = document.createElement('div');
+      ico.className = 's-ico';
       if (s.iconUrl) {
         const img = document.createElement('img');
         img.src = s.iconUrl;
         img.alt = '';
-        img.onerror = () => { img.remove(); const t = document.createElement('div'); t.className = 'slot-initial'; t.textContent = (s.label || '?').slice(0, 1); btn.insertBefore(t, btn.firstChild); };
-        btn.appendChild(img);
+        img.onerror = () => { ico.textContent = (s.label || '?').slice(0, 1); ico.classList.add('s-initial'); };
+        ico.appendChild(img);
       } else {
-        const t = document.createElement('div');
-        t.className = 'slot-initial';
-        t.textContent = (s.label || '?').slice(0, 1);
-        btn.appendChild(t);
+        ico.textContent = (s.label || '?').slice(0, 1);
+        ico.classList.add('s-initial');
       }
+      btn.appendChild(ico);
       const name = document.createElement('span');
       name.className = 'slot-name';
       name.textContent = s.label || s.id;
@@ -183,13 +188,14 @@ function applyGuideFrame() {
 const pager = $('pager');
 const track = $('track');
 const tabs = Array.from(document.querySelectorAll('.tab'));
-const PAGE_CRUMBS = ['攻略', '快捷程序', '监控信息'];
+const PAGE_CRUMBS = [['攻略', 'GUIDE'], ['快捷程序', 'QUICK'], ['监控信息', 'TELEMETRY']];
 
 function setPage(i) {
   i = Math.max(0, Math.min(tabs.length - 1, i));
   currentPage = i;
   tabs.forEach((t, idx) => t.classList.toggle('active', idx === i));
-  $('page-crumb').textContent = PAGE_CRUMBS[i] || '';
+  const crumb = PAGE_CRUMBS[i] || ['', ''];
+  $('page-crumb').innerHTML = '<span class="crumb-cn">' + crumb[0] + '</span><span class="crumb-en">' + crumb[1] + '</span>';
   if (i === 2) requestAnimationFrame(drawChart);
 }
 
@@ -250,6 +256,30 @@ function hideFrameWarn() {
 
 const BATTERY_KIND = { mouse: '鼠标', headset: '耳机', keyboard: '键盘', gamepad: '手柄', phone: '手机', speaker: '音箱', other: '蓝牙' };
 let batterySig = '';
+let dpiPending = false;
+
+// 罗技 HID++ 鼠标：下发目标 DPI，结果由下一次统计刷新显示
+async function setMouseDpi(key, dpi, name) {
+  if (dpiPending) return;
+  dpiPending = true;
+  try {
+    const res = await fetch('/api/mouse/dpi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, dpi, token: getToken() }),
+    });
+    const r = await res.json().catch(() => ({}));
+    if (r.ok) {
+      showToast((name || '鼠标') + ' DPI 已切换为 ' + r.dpi);
+    } else {
+      showToast(r.message || '设置 DPI 失败', false);
+    }
+  } catch (e) {
+    showToast('设置 DPI 失败：连接异常', false);
+  } finally {
+    dpiPending = false;
+  }
+}
 
 function renderBattery(list) {
   list = Array.isArray(list) ? list : [];
@@ -291,30 +321,66 @@ function renderBattery(list) {
       st.className = 'battery-status';
       st.textContent = '休眠 · 上次';
       info.appendChild(st);
-    } else if (d.charging) {
-      const st = document.createElement('span');
-      st.className = 'battery-status charging';
-      st.textContent = '充电中';
-      info.appendChild(st);
     }
 
     const right = document.createElement('div');
     right.className = 'battery-right';
-    const bar = document.createElement('div');
-    bar.className = 'battery-bar';
-    const fill = document.createElement('i');
-    if (pct != null) fill.className = pct <= 20 ? 'low' : pct <= 40 ? 'mid' : '';
-    fill.style.width = (pct == null ? 0 : pct) + '%';
-    bar.appendChild(fill);
-    const val = document.createElement('b');
-    val.className = 'battery-pct';
-    val.textContent = pct == null ? '--' : pct + '%';
-    right.appendChild(bar);
-    right.appendChild(val);
+    if (d.charging) {
+      // 充电期间读数不更新：不画电量条、不显示百分比，用「闪电 + 充电中」占位
+      const tag = document.createElement('span');
+      tag.className = 'battery-charging';
+      tag.innerHTML = '<svg viewBox="0 0 1024 1024" aria-hidden="true"><path d="M771.3 465.8L256 1024l150.1-450.3c1.7-5.2-2.1-10.5-7.6-10.5H253c-46.5 0-77.5-48.1-58.3-90.5L392.5 37.5C402.9 14.7 425.7 0 450.8 0h419.6L672.5 346.4c-3 5.3 0.8 12 6.9 12h44.8c55.8 0 84.9 66.4 47.1 107.4z"/></svg>充电中';
+      right.appendChild(tag);
+    } else {
+      const bar = document.createElement('div');
+      bar.className = 'battery-bar';
+      const fill = document.createElement('i');
+      if (pct != null) fill.className = pct <= 20 ? 'low' : pct <= 40 ? 'mid' : '';
+      fill.style.width = (pct == null ? 0 : pct) + '%';
+      bar.appendChild(fill);
+      const val = document.createElement('b');
+      val.className = 'battery-pct';
+      val.textContent = pct == null ? '--' : pct + '%';
+      right.appendChild(bar);
+      right.appendChild(val);
+    }
 
     row.appendChild(info);
     row.appendChild(right);
-    box.appendChild(row);
+
+    const item = document.createElement('div');
+    item.className = 'battery-item';
+    item.appendChild(row);
+    // HID++ 鼠标额外提供 DPI 档位切换（仅在线清醒时由服务端下发）
+    if (d.dpi && Array.isArray(d.dpi.options) && d.dpi.options.length) {
+      const dr = document.createElement('div');
+      dr.className = 'dpi-row';
+      const cur = document.createElement('span');
+      cur.className = 'dpi-cur';
+      const lab = document.createElement('span');
+      lab.className = 'dpi-lab';
+      lab.textContent = 'DPI';
+      const val = document.createElement('b');
+      val.textContent = d.dpi.current || '--';
+      cur.appendChild(lab);
+      cur.appendChild(val);
+      if (d.dpi.default) cur.title = '默认 ' + d.dpi.default + ' DPI';
+      const chips = document.createElement('div');
+      chips.className = 'dpi-chips';
+      d.dpi.options.forEach((v) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dpi-chip' + (v === d.dpi.current ? ' on' : '');
+        b.textContent = String(v);
+        b.title = '切换到 ' + v + ' DPI';
+        b.onclick = () => setMouseDpi(d.key, v, d.name);
+        chips.appendChild(b);
+      });
+      dr.appendChild(cur);
+      dr.appendChild(chips);
+      item.appendChild(dr);
+    }
+    box.appendChild(item);
   });
 }
 
@@ -336,7 +402,7 @@ function renderStats(s) {
   $('mem-percent').textContent = s.mem ? s.mem.percent : '--';
   $('bar-mem').style.width = (s.mem ? s.mem.percent : 0) + '%';
   $('mem-detail').textContent = s.mem ? (s.mem.used / 1073741824).toFixed(1) + ' / ' + (s.mem.total / 1073741824).toFixed(1) + ' GB' : '--';
-  $('gpu-power').textContent = (g.power == null ? '--' : g.power + ' W') + ' / ' + (g.fan == null ? '--' : g.fan + ' RPM');
+  $('gpu-power').textContent = (g.power == null ? '--' : g.power + ' W') + ' / ' + (g.fan == null ? '--' : g.fan + ' %');
   const up = Math.floor((s.sys?.uptime || 0) / 3600);
   $('sys-info').textContent = (s.sys?.host || '--') + ' · ' + up + 'h';
 
@@ -358,29 +424,44 @@ function drawChart() {
   ctx.scale(dpr, dpr);
   const W = rect.width, H = rect.height;
   ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = '#2a2f3d';
+  // 横向标定线
+  ctx.strokeStyle = 'rgba(237, 239, 230, .10)';
   ctx.lineWidth = 1;
   for (let i = 1; i <= 3; i++) {
-    const y = (H / 4) * i;
+    const y = Math.round((H / 4) * i) + .5;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // 纵向标定线
+  ctx.strokeStyle = 'rgba(237, 239, 230, .06)';
+  for (let i = 1; i <= 5; i++) {
+    const x = Math.round((W / 6) * i) + .5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
   }
   const span = Math.max(1, historyData.length - 1);
   const line = (key, max, color) => {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     let started = false;
+    let last = null;
     historyData.forEach((p, i) => {
       const v = p[key];
       if (v == null) return;
       const x = (i / span) * W;
       const y = H - Math.min(1, v / max) * H;
+      last = { x, y };
       if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
     });
     ctx.stroke();
+    if (last) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   };
-  line('temp', 100, '#ff8a4c');
-  line('mem', 100, '#5aa9ff');
+  line('temp', 100, '#e4f24b');
+  line('mem', 100, '#c9cfc6');
 }
 
 function connect() {
@@ -524,6 +605,17 @@ window.addEventListener('orientationchange', () => {
 });
 renderSlots();
 applyGuideFrame();
+function pageFromHash() {
+  const n = parseInt((location.hash || '').replace('#', ''), 10);
+  return n >= 0 && n <= 2 ? n : null;
+}
+const initialPage = pageFromHash();
+track.classList.add('dragging');
+setPage(initialPage === null ? 0 : initialPage);
 setTrack(0);
-setPage(0);
+requestAnimationFrame(() => requestAnimationFrame(() => track.classList.remove('dragging')));
+window.addEventListener('hashchange', () => {
+  const n = pageFromHash();
+  if (n !== null) goPage(n);
+});
 connect();

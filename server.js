@@ -407,6 +407,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 罗技 HID++ 鼠标 DPI 切换：{ key: 外设目录里的 key, dpi: 目标值 }
+  if (url.pathname === '/api/mouse/dpi' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 4096) req.destroy();
+    });
+    req.on('end', async () => {
+      let data;
+      try { data = JSON.parse(body); } catch { res.writeHead(400).end('Bad JSON'); return; }
+      if (!checkToken(req, url, data)) {
+        res.writeHead(401).end('Unauthorized');
+        return;
+      }
+      const result = await deviceBattery.setDpi(String(data.key || ''), Number(data.dpi));
+      res.writeHead(result.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify(result));
+    });
+    return;
+  }
+
   if (url.pathname === '/api/open' && req.method === 'POST') {
     let body = '';
     req.on('data', (chunk) => {

@@ -60,6 +60,15 @@ let nodeHid = null;
 try { nodeHid = require('node-hid'); } catch (e) { /* 没有 node-hid 时只支持蓝牙 */ }
 // HID 路径 -> 上次成功读取时的目录 key（断电/休眠读不到时仍能定位到同一台设备）
 const pathKeys = new Map();
+// hidpp key -> { idx }：轮询时记下鼠标应答的接收器通道，写 DPI 时直接复用
+const dpiChannels = new Map();
+// HID 设备同一时刻只给一个操作持有（轮询读电量与手动设 DPI 不能同时开关同一只鼠标）
+let hidLock = Promise.resolve();
+function withHidLock(fn) {
+  const run = hidLock.then(fn, fn);
+  hidLock = run.then(() => {}, () => {});
+  return run;
+}
 
 function initApi() {
   if (api) return api;
@@ -258,6 +267,123 @@ async function featureIndex(dev, idx, feat) {
   return p.length ? p[0] : 0;
 }
 
+/* ---------- 罗技 HID++ 2.0 DPI：0x2201 adjustableDpi / 0x2202 extendedAdjustableDpi ---------- */
+// 与读电量走同一条 HID++ 通道（0x11 报文）：
+//   0x2201：fn0 getSensorCount / fn1 getSensorDpiList / fn2 getSensorDpi / fn3 setSensorDpi
+//   0x2202（高 DPI 新型号）：fn1 capabilities / fn2 dpiRanges / fn5 dpiParameters / fn6 setDpiParameters
+// DPI 值一律大端 16 位；档位表里高 3 位为 111 的词是「区间步长」（低 13 位），夹在起止两个值中间。
+const DPI_LADDER = [400, 800, 1600, 3200, 6400, 12000, 25600];
+
+function decodeDpiWords(words) {
+  const out = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (w === 0) break;
+    if ((w & 0xe000) === 0xe000) {
+      const step = w & 0x1fff;
+      const start = words[i - 1];
+      const end = words[i + 1];
+      const okStart = start !== undefined && (start & 0xe000) !== 0xe000;
+      const okEnd = end !== undefined && (end & 0xe000) !== 0xe000;
+      if (step > 0 && okStart && okEnd && end >= start) {
+        for (let v = start + step; v <= end; v += step) out.push(v);
+      }
+    } else {
+      out.push(w);
+    }
+  }
+  return Array.from(new Set(out)).sort((a, b) => a - b);
+}
+
+// 档位表是 100~25600 这种密集区间时只挑常用档做按钮，零散档位表则全部列出
+function dpiOptions(values) {
+  if (!Array.isArray(values) || !values.length) return [];
+  if (values.length <= 12) return values.slice();
+  const set = new Set(values);
+  return DPI_LADDER.filter((v) => set.has(v));
+}
+
+// 读取通道上的 DPI 能力与当前值；不支持返回 null（纯电量设备 / 休眠无应答）
+async function readDpiAt(dev, idx) {
+  // 0x2201 adjustableDpi（PRO WIRELESS 等主流游戏鼠标）
+  let fi = await featureIndex(dev, idx, 0x2201);
+  if (fi > 0) {
+    const cnt = await hidRequest(dev, idx, fi, 0, []);
+    if (!cnt || !cnt[0]) return null;
+    const r = await hidRequest(dev, idx, fi, 2, [0]);
+    if (!r || r.length < 3) return null;
+    const current = (r[1] << 8) | r[2];
+    const def = r.length >= 5 ? ((r[3] << 8) | r[4]) : 0;
+    if (!(current > 0)) return null;
+    let values = [];
+    const list = await hidRequest(dev, idx, fi, 1, [0]);
+    if (list && list.length >= 4 && list[0] === 0) {
+      const words = [];
+      for (let i = 1; i + 1 < Math.min(list.length, 15); i += 2) words.push((list[i] << 8) | list[i + 1]);
+      values = decodeDpiWords(words);
+    }
+    return { idx, kind: 0x2201, featureIdx: fi, current, default: def || null, values, options: dpiOptions(values) };
+  }
+  // 0x2202 extendedAdjustableDpi（高 DPI 新型号，按 X 轴范围列表走）
+  fi = await featureIndex(dev, idx, 0x2202);
+  if (fi > 0) {
+    const cnt = await hidRequest(dev, idx, fi, 0, []);
+    if (!cnt || !cnt[0]) return null;
+    const p = await hidRequest(dev, idx, fi, 5, [0]);
+    if (!p || p.length < 10) return null;
+    const current = (p[1] << 8) | p[2];
+    const def = (p[3] << 8) | p[4];
+    if (!(current > 0)) return null;
+    // fn2 get_sensor_dpi_ranges：每页 13 字节流（可能跨页），0x0000 结束
+    const stream = [];
+    for (let page = 0; page < 16; page++) {
+      const rep = await hidRequest(dev, idx, fi, 2, [0, 0, page]);
+      if (!rep || rep.length < 16 || rep[0] !== 0 || rep[1] !== 0 || rep[2] !== page) break;
+      for (let i = 3; i < 16; i++) stream.push(rep[i]);
+      let ended = false;
+      for (let i = 0; i + 1 < stream.length; i += 2) {
+        if (((stream[i] << 8) | stream[i + 1]) === 0) { ended = true; break; }
+      }
+      if (ended) break;
+    }
+    const words = [];
+    for (let i = 0; i + 1 < stream.length; i += 2) words.push((stream[i] << 8) | stream[i + 1]);
+    const values = decodeDpiWords(words);
+    return { idx, kind: 0x2202, featureIdx: fi, current, default: def || null, values, options: dpiOptions(values) };
+  }
+  return null;
+}
+
+// 写入 DPI；返回设备是否应答（是否真正生效由调用方读回确认）
+async function writeDpiAt(dev, d, dpi) {
+  const hi = (dpi >> 8) & 0xff, lo = dpi & 0xff;
+  if (d.kind === 0x2201) {
+    const p = await hidRequest(dev, d.idx, d.featureIdx, 3, [0, hi, lo]);
+    return !!p;
+  }
+  // 0x2202：保留原有 Y 轴与 LOD 能力，只改 X 轴
+  const cap = await hidRequest(dev, d.idx, d.featureIdx, 1, [0]);
+  const cur = await hidRequest(dev, d.idx, d.featureIdx, 5, [0]);
+  if (!cap || cap.length < 3 || !cur || cur.length < 10) return false;
+  const caps = cap[2];
+  const hasY = (caps & 1) !== 0, hasLod = (caps & 2) !== 0;
+  const p = await hidRequest(dev, d.idx, d.featureIdx, 6, [0, hi, lo, hasY ? hi : 0, hasY ? lo : 0, hasLod ? cur[9] : 0]);
+  return !!p;
+}
+
+function hidppDevices() {
+  if (!nodeHid) return [];
+  try {
+    return nodeHid.devices().filter((d) => d.vendorId === 0x046d && d.usagePage === 0xff00 && d.usage === 2);
+  } catch (e) {
+    return [];
+  }
+}
+
+function hidKeyOfPath(p) {
+  return 'hidpp:' + (String(p).split('#')[1] || String(p));
+}
+
 async function readLogitechHid(info) {
   let dev;
   try {
@@ -269,9 +395,10 @@ async function readLogitechHid(info) {
     const isBt = /00001812-|00001124-|bth/i.test(info.path);
     const indices = isBt ? [0xff] : [1, 2, 3];
     for (const idx of indices) {
+      let battery = null;
       // 0x1004 Unified Battery
       let fi = await featureIndex(dev, idx, 0x1004);
-      if (fi === -1) continue;
+      if (fi === -1) continue; // 该通道没有设备应答
       if (fi > 0) {
         const p = await hidRequest(dev, idx, fi, 1, []);
         if (p && p.length >= 3) {
@@ -280,29 +407,34 @@ async function readLogitechHid(info) {
             const level = p[1];
             pct = (level & 8) ? 100 : (level & 4) ? 60 : (level & 2) ? 20 : level ? 5 : -1;
           }
-          if (pct >= 0) return { percent: pct, charging: p[2] >= 1 && p[2] <= 3 };
+          if (pct >= 0) battery = { percent: pct, charging: p[2] >= 1 && p[2] <= 3 };
         }
       }
       // 0x1000 Battery Status
-      fi = await featureIndex(dev, idx, 0x1000);
-      if (fi > 0) {
-        const p = await hidRequest(dev, idx, fi, 0, []);
-        if (p && p.length >= 3) {
-          const pct = p[0] <= 100 ? (p[0] === 0 && p[2] === 3 ? 100 : p[0]) : -1;
-          if (pct >= 0) return { percent: pct, charging: p[2] >= 1 && p[2] <= 4 };
-        }
-      }
-      // 0x1001 Battery Voltage
-      fi = await featureIndex(dev, idx, 0x1001);
-      if (fi > 0) {
-        const p = await hidRequest(dev, idx, fi, 0, []);
-        if (p && p.length >= 3) {
-          const mv = (p[0] << 8) | p[1];
-          if (mv >= 2500 && mv <= 4500) {
-            return { percent: liIonPercent(mv), charging: (p[2] & 0x80) !== 0 };
+      if (!battery) {
+        fi = await featureIndex(dev, idx, 0x1000);
+        if (fi > 0) {
+          const p = await hidRequest(dev, idx, fi, 0, []);
+          if (p && p.length >= 3) {
+            const pct = p[0] <= 100 ? (p[0] === 0 && p[2] === 3 ? 100 : p[0]) : -1;
+            if (pct >= 0) battery = { percent: pct, charging: p[2] >= 1 && p[2] <= 4 };
           }
         }
       }
+      // 0x1001 Battery Voltage
+      if (!battery) {
+        fi = await featureIndex(dev, idx, 0x1001);
+        if (fi > 0) {
+          const p = await hidRequest(dev, idx, fi, 0, []);
+          if (p && p.length >= 3) {
+            const mv = (p[0] << 8) | p[1];
+            if (mv >= 2500 && mv <= 4500) battery = { percent: liIonPercent(mv), charging: (p[2] & 0x80) !== 0 };
+          }
+        }
+      }
+      // 同一通道顺带读 DPI 能力；电量或 DPI 任一有效即认为设备在线
+      const dpi = await readDpiAt(dev, idx);
+      if (battery || dpi) return { battery, dpi, idx };
     }
   } finally {
     try { dev.close(); } catch (e) { /* ignore */ }
@@ -365,17 +497,21 @@ async function pollLogitechLive(live) {
       if (n) devName = n;
     }
     const r = await readLogitechHid(d);
+    const key = 'hidpp:' + serial;
+    if (r && r.dpi) dpiChannels.set(key, { idx: r.idx });
+    else dpiChannels.delete(key);
     // 接收器本身一直插在 USB 上：查询失败只说明鼠标休眠/省电没应答，设备仍是配对在线状态，
     // 标记 sleeping（保留上次电量），而不是当作未连接从列表里消失。
-    live.set('hidpp:' + serial, {
+    live.set(key, {
       name: devName,
       mac: '',
-      percent: r ? r.percent : -1,
+      percent: r && r.battery ? r.battery.percent : -1,
       connected: true,
       sleeping: !r,
-      charging: r ? !!r.charging : false,
+      charging: r && r.battery ? !!r.battery.charging : false,
       kind: 'mouse',
       source: 'hidpp',
+      dpi: r && r.dpi ? r.dpi : null,
     });
   }
 }
@@ -556,6 +692,7 @@ function applyLive(live, now) {
         sleeping: false,
         kind: rec.kind || 'other',
         source: rec.source || 'none',
+        dpi: null,
         lastSeen: now,
       };
       catalog.set(key, e);
@@ -564,6 +701,7 @@ function applyLive(live, now) {
     if (rec.mac) e.mac = rec.mac;
     if (rec.kind) e.kind = rec.kind;
     if (rec.source) e.source = rec.source;
+    if (rec.dpi) e.dpi = rec.dpi;
     if (typeof rec.percent === 'number' && rec.percent >= 0) e.percent = rec.percent;
     e.connected = !!rec.connected;
     e.sleeping = !!rec.sleeping;
@@ -607,6 +745,7 @@ function loadDisabled() {
 }
 
 function toPublic(e) {
+  const d = e.dpi;
   return {
     key: e.key,
     name: e.name || '未知设备',
@@ -617,6 +756,10 @@ function toPublic(e) {
     charging: !!e.charging,
     kind: e.kind || 'other',
     source: e.source || 'none',
+    // DPI 只在鼠标在线且清醒时提供（休眠时鼠标不应答，也写不进去）
+    dpi: d && e.connected && !e.sleeping
+      ? { current: d.current, default: d.default || null, options: Array.isArray(d.options) ? d.options : [] }
+      : null,
   };
 }
 
@@ -637,7 +780,7 @@ async function poll() {
         log('[battery] 蓝牙电量读取失败: ' + e.message);
       }
     }
-    await Promise.all([pollLogitechLive(live), pollGameSirLive(live)]);
+    await Promise.all([withHidLock(() => pollLogitechLive(live)), pollGameSirLive(live)]);
     applyLive(live, Date.now());
     saveState();
   } catch (e) {
@@ -674,4 +817,59 @@ function catalogList() {
   return sortDevices(Array.from(catalog.values())).map((e) => ({ ...toPublic(e), enabled: !disabled.has(e.key) }));
 }
 
-module.exports = { start, stop, list, catalog: catalogList, poll };
+// 设置罗技鼠标 DPI（HID++ 2.0）：key 为设备目录里的 hidpp key，dpi 为目标值（须在设备支持的档位内）
+async function setDpi(key, value) {
+  const dpi = Number(value);
+  if (!key) return { ok: false, message: '缺少设备标识' };
+  if (!Number.isInteger(dpi) || dpi < 1 || dpi > 65535) return { ok: false, message: '无效的 DPI 数值' };
+  if (!nodeHid) return { ok: false, message: '未加载 node-hid，无法控制 DPI' };
+  return withHidLock(async () => {
+    const info = hidppDevices().find((d) => hidKeyOfPath(d.path) === key);
+    if (!info) return { ok: false, message: '没有找到这只鼠标的接收器（未插入）' };
+    const meta = dpiChannels.get(key);
+    const isBt = /00001812-|00001124-|bth/i.test(info.path);
+    const fallback = isBt ? [0xff] : [1, 2, 3];
+    // 优先用轮询时记住的通道，失败再退到全部通道（接收器换过配对鼠标时仍能工作）
+    const indices = meta && fallback.includes(meta.idx) ? [meta.idx, ...fallback.filter((i) => i !== meta.idx)] : fallback;
+    let dev;
+    try {
+      dev = new nodeHid.HID(info.path);
+    } catch (e) {
+      return { ok: false, message: '无法打开鼠标 HID 接口' };
+    }
+    try {
+      let seen = null;
+      for (const idx of indices) {
+        seen = await readDpiAt(dev, idx);
+        if (seen) break;
+      }
+      if (!seen) return { ok: false, message: '鼠标没有应答（可能在休眠），动一下鼠标再试' };
+      if (seen.values.length && !seen.values.includes(dpi)) {
+        return { ok: false, message: '该鼠标不支持 ' + dpi + ' DPI' };
+      }
+      let wrote = await writeDpiAt(dev, seen, dpi);
+      if (!wrote) return { ok: false, message: '写入 DPI 无应答，请重试' };
+      let back = await readDpiAt(dev, seen.idx);
+      if (!back || back.current !== dpi) {
+        // 读回不一致或无响应时按规范重试一次
+        await writeDpiAt(dev, back || seen, dpi);
+        back = await readDpiAt(dev, seen.idx);
+      }
+      const applied = !!back && back.current === dpi;
+      const finalDpi = back || seen;
+      const e = catalog.get(key);
+      if (e) {
+        e.dpi = finalDpi;
+        if (applied) { e.connected = true; e.sleeping = false; }
+      }
+      dpiChannels.set(key, { idx: finalDpi.idx });
+      return applied
+        ? { ok: true, dpi: finalDpi.current }
+        : { ok: false, message: '鼠标未应用该 DPI 值（当前 ' + (finalDpi.current || '未知') + '）' };
+    } finally {
+      try { dev.close(); } catch (e) { /* ignore */ }
+    }
+  });
+}
+
+module.exports = { start, stop, list, catalog: catalogList, poll, setDpi };

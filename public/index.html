@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SideDeck">
-<meta name="theme-color" content="#171a23">
+<meta name="theme-color" content="#141617">
 <meta name="format-detection" content="telephone=no">
 <title>SideDeck</title>
 <link rel="manifest" href="/manifest.json">
@@ -20,10 +20,12 @@
   <header class="topbar">
     <div class="brand">
       <span class="dot" id="status-dot"></span>
-      <span class="brand-name">SideDeck</span>
+      <span class="brand-name">SIDEDECK</span>
+      <span class="brand-tag">// TERMINAL</span>
       <span class="status" id="status-text">连接中…</span>
     </div>
-    <div class="page-crumb" id="page-crumb">攻略</div>
+    <div class="page-crumb" id="page-crumb"><span class="crumb-cn">攻略</span><span class="crumb-en">GUIDE</span></div>
+    <span class="mark-w"><span class="mark">SD</span></span>
   </header>
 
   <main class="pager" id="pager">
@@ -33,7 +35,7 @@
       <div class="url-card" id="page-tools">
         <div class="urlbar">
           <input id="url-input" type="text" inputmode="url" autocomplete="off" placeholder="输入攻略网址，或从电脑一键推送…">
-          <button class="btn" id="btn-open" type="button">打开</button>
+          <span class="sh"><button class="btn btn-acid" id="btn-open" type="button">打开</button></span>
           <button class="btn" id="btn-mobile" type="button" title="竖屏时按手机宽度排版并放大">手机版</button>
           <button class="btn" id="btn-newtab" type="button">整页</button>
         </div>
@@ -45,6 +47,7 @@
             <div class="ph-icon"></div>
             <div class="ph-title">攻略副屏</div>
             <div class="ph-desc">在上方输入网址，或从电脑一键推送链接<br>部分网站禁止内嵌，可点「整页」直接打开</div>
+            <div class="scan"></div>
           </div>
           <div class="frame-warn" id="frame-warn" hidden>若页面空白，说明此站点禁止内嵌 <button id="btn-warn-open" type="button">整页打开</button> <button id="btn-warn-close" type="button">×</button></div>
         </div>
@@ -57,21 +60,32 @@
     <section class="page page-slots" data-page="1">
       <div class="page-inner">
         <div class="page-head">
-          <div class="page-title">快捷程序</div>
-          <div class="page-sub">点击图标在电脑上打开 · 在电脑端 SideDeck 中配置槽位</div>
+          <div>
+            <div class="page-title">快捷程序</div>
+            <div class="page-sub">点击图标在电脑上打开 · 在电脑端 SideDeck 中配置槽位</div>
+          </div>
+          <div class="page-code">SLOTS 08 · FIXED</div>
         </div>
         <div class="slot-grid" id="slot-grid"></div>
-        <div class="page-foot">左右滑动可切换「攻略 / 快捷 / 监控」</div>
+        <div class="page-foot">// 左右滑动可切换「攻略 / 快捷 / 监控」</div>
       </div>
     </section>
 
     <!-- 页 3：监控信息 -->
     <section class="page page-monitor" data-page="2">
       <div class="page-inner monitor">
+        <div class="page-head">
+          <div>
+            <div class="page-title">监控信息</div>
+            <div class="page-sub">桌面遥测 · 实时刷新</div>
+          </div>
+          <div class="page-code"><i></i>LIVE · 1.2S</div>
+        </div>
         <div class="card hero">
-          <div class="card-label">GPU 温度</div>
+          <div class="card-label">GPU 温度<small>// THERMAL</small></div>
           <div class="hero-value"><span id="gpu-temp">--</span><small>°C</small></div>
           <div class="card-sub" id="gpu-name">NVIDIA GPU</div>
+          <div class="scale"></div>
         </div>
 
         <div class="grid">
@@ -100,7 +114,7 @@
 
         <div class="card chart-card">
           <div class="chart-head">
-            <span class="card-label">趋势</span>
+            <span class="card-label">趋势<small>// LAST 60 S</small></span>
             <span class="legend"><i class="swatch temp"></i>GPU 温度 <i class="swatch mem"></i>内存</span>
           </div>
           <canvas id="chart"></canvas>
@@ -108,12 +122,12 @@
 
         <div class="bottom-grid">
           <div class="card battery-card">
-            <div class="card-label">外设电量</div>
+            <div class="card-label">外设电量<small>// PERIPHERALS</small></div>
             <div class="battery-list" id="battery-list"><div class="battery-empty">正在读取…</div></div>
           </div>
 
           <div class="card meta-card">
-            <div class="meta-row"><span>功耗 / 风扇</span><b id="gpu-power">-- W / -- RPM</b></div>
+            <div class="meta-row"><span>功耗 / 显卡风扇</span><b id="gpu-power">-- W / -- %</b></div>
             <div class="meta-row"><span>主机 / 运行</span><b id="sys-info">--</b></div>
           </div>
         </div>
@@ -124,16 +138,22 @@
 
   <nav class="tabbar" id="tabbar">
     <button class="tab active" type="button" data-page="0">
+      <span class="t-idx">01</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>
-      <span>攻略</span>
+      <span class="t-lab">攻略</span>
+      <span class="t-sub">GUIDE</span>
     </button>
     <button class="tab" type="button" data-page="1">
+      <span class="t-idx">02</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg>
-      <span>快捷</span>
+      <span class="t-lab">快捷</span>
+      <span class="t-sub">QUICK</span>
     </button>
     <button class="tab" type="button" data-page="2">
+      <span class="t-idx">03</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>
-      <span>监控</span>
+      <span class="t-lab">监控</span>
+      <span class="t-sub">TELEMETRY</span>
     </button>
   </nav>
 </div>
@@ -145,7 +165,7 @@
     <div class="modal-title">连接电脑</div>
     <div class="modal-sub">输入电脑终端显示的 6 位配对码</div>
     <input id="token-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
-    <button class="btn primary" id="btn-pair" type="button">连接</button>
+    <span class="sh wfull"><button class="btn primary" id="btn-pair" type="button">连接</button></span>
     <div class="modal-err" id="pair-err"></div>
   </div>
 </div>

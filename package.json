@@ -1,6 +1,6 @@
 {
   "name": "sidedeck",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "把闲置手机 / 平板变成电脑副屏：攻略网页 + 硬件监控 + 快捷启动",
   "main": "server.js",
   "scripts": {
